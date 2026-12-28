@@ -55,6 +55,12 @@ It needs Windows 10 or 11 (64-bit) and [WinFsp](https://github.com/winfsp/winfsp
 
 **Windows:** download `DirDuoDrive-….exe` and run it. There's no installer. It isn't code signed, so Windows may warn you: choose **More info**, then **Run anyway**. You can check the download against `SHA256SUMS.txt`.
 
+**Is it really ours?** From 0.1.0-beta.2 on, the APK is signed with one permanent key. Its SHA-256 fingerprint:
+
+```
+00fcebd7a14252079133d7bc77cd158092b1cdb93620f73226d085d67ea94e6e
+```
+
 ## Permissions, and why
 
 | Permission | Used for |
