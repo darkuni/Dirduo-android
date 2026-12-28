@@ -9,7 +9,7 @@ echo 'dduser:dirduo-pass' | sudo chpasswd
 echo 'PasswordAuthentication yes' | sudo tee /etc/ssh/sshd_config.d/00-dirduo.conf >/dev/null
 sudo mkdir -p /run/sshd; sudo systemctl restart ssh
 sudo mkdir -p /srv/share; sudo chown dduser /srv/share
-printf '[global]\nsmb ports = 4450\nserver min protocol = SMB2\nmap to guest = never\n[share]\npath = /srv/share\nread only = no\nvalid users = dduser\n' | sudo tee /etc/samba/smb.conf >/dev/null
+printf '[global]\nsmb ports = 445 4450\nserver min protocol = SMB2\nmap to guest = never\n[share]\npath = /srv/share\nread only = no\nvalid users = dduser\n' | sudo tee /etc/samba/smb.conf >/dev/null
 printf 'dirduo-pass\ndirduo-pass\n' | sudo smbpasswd -s -a dduser
 sudo systemctl stop nmbd 2>/dev/null || true; sudo systemctl restart smbd
 python3 -m venv /tmp/v; /tmp/v/bin/pip -q install pyftpdlib pyOpenSSL wsgidav cheroot
@@ -30,4 +30,4 @@ printf 'host: 127.0.0.1\nport: 8088\nprovider_mapping:\n  "/": "/tmp/dav"\nhttp_
 nohup /tmp/v/bin/python /tmp/ftp.py plain 2121 /tmp/ftp >/tmp/ftp.log 2>&1 &
 nohup /tmp/v/bin/python /tmp/ftp.py tls 2122 /tmp/ftps >/tmp/ftps.log 2>&1 &
 nohup /tmp/v/bin/wsgidav -c /tmp/dav.yaml >/tmp/dav.log 2>&1 &
-for p in 22 4450 2121 2122 8088; do for i in $(seq 20); do (echo > /dev/tcp/127.0.0.1/$p) 2>/dev/null && { echo "port $p up"; continue 2; }; sleep 1; done; echo "::error::nothing on port $p"; exit 1; done
+for p in 22 445 4450 2121 2122 8088; do for i in $(seq 20); do (echo > /dev/tcp/127.0.0.1/$p) 2>/dev/null && { echo "port $p up"; continue 2; }; sleep 1; done; echo "::error::nothing on port $p"; exit 1; done

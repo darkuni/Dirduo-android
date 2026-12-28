@@ -35,4 +35,4 @@ Tab switches panes. F2 rename, F5 copy, F6 move, F7 new folder, Delete, Ctrl+F s
 
 ## Building
 
-`./gradlew assembleDebug`. Needs JDK 17 and the Android SDK. Android 8.0 or later. Every push is built, unit tested, and driven through its screens on Android 11 and 14 emulators.
+`./gradlew assembleDebug`. Needs JDK 17 and the Android SDK. Android 8.0 or later. Every push is built, unit tested, run against real SMB, SFTP, FTP, FTPS and WebDAV servers, and driven through its screens on Android 11 and 14 emulators.

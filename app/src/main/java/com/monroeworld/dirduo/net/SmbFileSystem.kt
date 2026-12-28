@@ -40,6 +40,8 @@ class SmbFileSystem(private val s: Server) : FileSystem {
     }
 
     override fun list(path: String): List<Node> = file(path, true).use { d ->
+        // jcifs asks for the list of shares on port 445 whatever port was given.
+        if (s.port != 445 && s.folder.isBlank() && path == "/") throw IOException("On port ${s.port}, fill in the share's name in this server's settings")
         d.listFiles().mapNotNull { f ->
             val name = f.name.trimEnd('/')
             f.use { if (!isSafeName(name) || name.endsWith("$")) null else Node(joinPath(path, name), it.isDirectory, if (it.isDirectory) 0 else it.length(), it.lastModified()) }

@@ -58,8 +58,9 @@ class ServersTest {
         assertNull(fs.stat(top))
     }
 
-    @Test fun smb() { drill(server(Kind.SMB, 4450, "share").open {}); assertTrue(server(Kind.SMB, 4450).open {}.use { f -> f.list("/").any { it.name == "share" } }) }
-    @Test fun smbWrongPassword() = refused("wrong password") { server(Kind.SMB, 4450, "share", "nope").open {}.use { it.list("/") } }
+    @Test fun smb() { drill(server(Kind.SMB, 4450, "share").open {}); refused("share list on another port") { server(Kind.SMB, 4450).open {}.use { it.list("/") } }
+        assertTrue(server(Kind.SMB, 445).open {}.use { f -> f.list("/").any { it.name == "share" } }) }
+    @Test fun smbWrongPassword() = try { server(Kind.SMB, 4450, "share", "nope").open {}.use { it.list("/") }; fail() } catch (e: jcifs.smb.SmbAuthException) { }
     @Test fun ftp() = drill(server(Kind.FTP, 2121).open {})
     @Test fun ftps() { var pin: String? = null; drill(server(Kind.FTPS, 2122).open { pin = it }); assertNotNull(pin); server(Kind.FTPS, 2122, pin = pin).open {}.use { it.list("/") }
         refused("changed certificate") { server(Kind.FTPS, 2122, pin = "0".repeat(64)).open {}.use { it.list("/") } } }
