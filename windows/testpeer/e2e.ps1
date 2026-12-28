@@ -47,7 +47,7 @@ Check 'refuses to rename onto another file' { Set-Content "$m/o.txt" 'other'; tr
 Check 'save the way Office does (ReplaceFile)' { Set-Content "$m/doc.tmp" 'v2'; Set-Content "$m/doc.txt" 'v1'; [IO.File]::Replace("$m/doc.tmp", "$m/doc.txt", "$m/doc.bak"); (Get-Content "$m/doc.txt") -eq 'v2' -and (Get-Content "$m/doc.bak") -eq 'v1' -and -not (Test-Path "$m/doc.tmp") }
 Check 'move over an old file' { Set-Content "$m/new.tmp" 'v3'; Move-Item -Force "$m/new.tmp" "$m/doc.txt"; Until 5 { (Get-Content "$p/doc.txt") -eq 'v3' } }
 Check 'patch the middle' { $f = [IO.File]::OpenWrite("$m/big.bin"); $f.Position = 50MB; $f.Write([byte[]](1, 2, 3, 4), 0, 4); $f.Close(); [Array]::Copy([byte[]](1, 2, 3, 4), 0, $bytes, 50MB, 4)
-    [IO.File]::WriteAllBytes("$w/want.bin", $bytes); (Until 30 { (Get-Item "$p/big.bin").LastWriteTime.Year -gt 2020 }) -and (Get-FileHash "$p/big.bin").Hash -eq (Get-FileHash "$w/want.bin").Hash }
+    [IO.File]::WriteAllBytes("$w/want.bin", $bytes); (Until 30 { (Get-Item "$p/big.bin" -ErrorAction SilentlyContinue).LastWriteTime.Year -gt 2020 }) -and (Get-FileHash "$p/big.bin").Hash -eq (Get-FileHash "$w/want.bin").Hash }
 Check 'changes made on the phone show up' { Set-Content "$p/from phone.txt" 'hi'; Until 10 { (Get-ChildItem $m).Name -contains 'from phone.txt' } }
 Check 'keeps upper and lower case' { (Get-Item 'M:\INTERNAL storage\N2.TXT').Exists -and -not (Compare-Object -CaseSensitive (Get-ChildItem -Recurse "$w/tree").Name (Get-ChildItem -Recurse "$p/tree").Name) }
 Check 'delete a full tree' { Remove-Item -Recurse -Force "$m/tree"; -not (Test-Path "$p/tree") }
