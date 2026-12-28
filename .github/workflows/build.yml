@@ -23,8 +23,11 @@ jobs:
       - name: Fetch the signing key, if this repo has one
         env: { KEY: "${{ secrets.DIRDUO_KEYSTORE_BASE64 }}" }
         run: |
-          [ -z "$KEY" ] && exit 0
-          echo "$KEY" | base64 -d > "$RUNNER_TEMP/dirduo.jks"
+          if [ -z "$KEY" ]; then
+            case "$GITHUB_REF" in refs/tags/*) echo "::error::A release needs the signing key: run scripts/make-signing-key.ps1 first"; exit 1;; esac
+            exit 0
+          fi
+          echo "$KEY" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/dirduo.jks"
           echo "DIRDUO_KEYSTORE=$RUNNER_TEMP/dirduo.jks" >> "$GITHUB_ENV"
       - name: Unit tests and APK
         shell: bash
@@ -37,6 +40,11 @@ jobs:
             { python3 scripts/failures.py; grep -E "^e: |error:" build.log | head -30; grep -A8 "What went wrong" build.log | head -24; grep -B1 -A6 -E "Test.* FAILED$" build.log | head -30; } | while IFS= read -r l; do echo "::error::$l"; done
           fi
           exit $status
+      - name: Say who signed it
+        run: |
+          s=$("$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/*.apk | grep -E "SHA-256 digest|DN:" | head -2 | tr '\n' ' ')
+          echo "::notice::$s"
+          case "$GITHUB_REF:$s" in refs/tags/*"Android Debug"*) echo "::error::This release was signed with a throwaway key"; exit 1;; esac
       - uses: actions/upload-artifact@v4
         with: { name: dirduo-apk, path: app/build/outputs/apk/release/*.apk }
 
@@ -106,6 +114,16 @@ jobs:
         with: { go-version: '1.24', cache: false }
       - name: Install WinFsp
         run: choco install winfsp -y --no-progress | tail -3
+      - name: Check that the key maker makes a key Java can sign with
+        shell: powershell
+        run: |
+          & ../scripts/make-signing-key.ps1 -Folder "$env:RUNNER_TEMP\key" -NoGitHub
+          $k = "$env:RUNNER_TEMP\key\dirduo-signing-key.pfx"; $p = Get-Content "$env:RUNNER_TEMP\key\password.txt"
+          $l = keytool -list -storetype PKCS12 -keystore $k -storepass $p; $l
+          $alias = (($l | Select-String 'PrivateKeyEntry').Line -split ', ')[0]
+          Set-Content "$env:RUNNER_TEMP\a.txt" 'x'; jar cf "$env:RUNNER_TEMP\a.jar" -C "$env:RUNNER_TEMP" a.txt
+          jarsigner -storetype PKCS12 -keystore $k -storepass $p "$env:RUNNER_TEMP\a.jar" $alias
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Test the drive against DirDuo's own server
         run: |
           go mod verify

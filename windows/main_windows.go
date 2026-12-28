@@ -14,7 +14,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const version = "0.1.0-beta.1"
+const version = "0.1.0-beta.2"
 
 //go:embed licenses.txt
 var licenses string

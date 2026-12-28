@@ -1,3 +1,5 @@
+import java.security.KeyStore
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -10,18 +12,24 @@ android {
         applicationId = "com.monroeworld.dirduo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-beta.1"
+        versionCode = 2
+        versionName = "0.1.0-beta.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
         // The real key only exists on the maintainer's side; without it, builds get this machine's own debug key.
         System.getenv("DIRDUO_KEYSTORE")?.takeIf { it.isNotEmpty() }?.let { path ->
             create("release") {
+                val secret = System.getenv("DIRDUO_KEYSTORE_PASSWORD").orEmpty()
                 storeFile = file(path)
-                storePassword = System.getenv("DIRDUO_KEYSTORE_PASSWORD")
-                keyAlias = "dirduo"
-                keyPassword = System.getenv("DIRDUO_KEYSTORE_PASSWORD")
+                storeType = "PKCS12"
+                storePassword = secret
+                keyPassword = secret
+                // Windows and Java name the key differently inside the file, and there's only one in there.
+                keyAlias = KeyStore.getInstance("PKCS12").run {
+                    file(path).inputStream().use { load(it, secret.toCharArray()) }
+                    aliases().toList().first(::isKeyEntry)
+                }
             }
         }
     }
