@@ -39,7 +39,7 @@ import com.monroeworld.dirduo.vfs.Node
 
 private enum class Ask { NONE, DELETE, FOLDER, RENAME }
 
-@Composable fun MainScreen(b: Browser, onDevices: () -> Unit, onServers: () -> Unit, onOpen: (Row) -> Unit) {
+@Composable fun MainScreen(b: Browser, onDevices: () -> Unit, onServers: () -> Unit, onSearch: (Row) -> Unit, onMap: (Row) -> Unit, onOpen: (Row) -> Unit) {
     val app = LocalContext.current.applicationContext as App
     val snack = remember { SnackbarHostState() }
     var ask by remember { mutableStateOf(Ask.NONE) }
@@ -49,7 +49,7 @@ private enum class Ask { NONE, DELETE, FOLDER, RENAME }
         bottomBar = {
             Column {
                 JobStrip(app)
-                Actions(b, onDevices, onServers) { ask = it }
+                Actions(b, onDevices, onServers, onSearch, onMap) { ask = it }
             }
         },
     ) { pad ->
@@ -186,7 +186,7 @@ private fun iconFor(row: Row, open: Boolean): ImageVector = when {
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
-@Composable private fun Actions(b: Browser, onDevices: () -> Unit, onServers: () -> Unit, ask: (Ask) -> Unit) {
+@Composable private fun Actions(b: Browser, onDevices: () -> Unit, onServers: () -> Unit, onSearch: (Row) -> Unit, onMap: (Row) -> Unit, ask: (Ask) -> Unit) {
     val some = b.source.selected.isNotEmpty()
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.navigationBarsPadding().fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 6.dp)) {
@@ -195,6 +195,8 @@ private fun iconFor(row: Row, open: Boolean): ImageVector = when {
             Action("Rename", Icons.Rounded.DriveFileRenameOutline, some) { ask(Ask.RENAME) }
             Action("Delete", Icons.Rounded.DeleteOutline, some) { ask(Ask.DELETE) }
             Action("Folder", Icons.Rounded.CreateNewFolder, b.source.here?.node?.isDir == true) { ask(Ask.FOLDER) }
+            Action("Search", Icons.Rounded.Search, b.source.here != null) { b.source.here?.let(onSearch) }
+            Action("Sizes", Icons.Rounded.DonutLarge, b.source.here != null) { b.source.here?.let(onMap) }
             Action("Devices", Icons.Rounded.Devices, true, onDevices)
             Action("Servers", Icons.Rounded.Dns, true, onServers)
             Action(if (b.single) "Two panes" else "One pane", if (b.single) Icons.Rounded.VerticalSplit else Icons.Rounded.CropSquare, true) { b.single = !b.single }

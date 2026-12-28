@@ -23,7 +23,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.monroeworld.dirduo.ui.*
-import java.io.File
+import androidx.lifecycle.lifecycleScope
+import com.monroeworld.dirduo.view.localCopy
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 
 class MainActivity : ComponentActivity() {
     private val browser: Browser by viewModels()
@@ -36,13 +41,23 @@ class MainActivity : ComponentActivity() {
         setContent {
             DuoTheme {
                 Surface(Modifier.fillMaxSize()) {
-                    var devices by remember { mutableStateOf(false) }
-                    var servers by remember { mutableStateOf(false) }
-                    when {
-                        !allowed -> Welcome(::request)
-                        devices -> DevicesScreen { devices = false }
-                        servers -> ServersScreen { servers = false }
-                        else -> MainScreen(browser, { devices = true }, { servers = true }, ::open)
+                    val stack = remember { mutableStateListOf<Screen>() }
+                    val back = { stack.removeLastOrNull(); Unit }
+                    val show: (Row) -> Unit = { row -> screenFor(row)?.let(stack::add) ?: hand(row) }
+                    if (!allowed) Welcome(::request)
+                    else when (val s = stack.lastOrNull()) {
+                        null -> MainScreen(browser, { stack.add(Screen.Devices) }, { stack.add(Screen.Servers) },
+                            { stack.add(Screen.Search(it)) }, { stack.add(Screen.Sizes(it)) }, show)
+                        Screen.Devices -> DevicesScreen(back)
+                        Screen.Servers -> ServersScreen(back)
+                        is Screen.Search -> SearchScreen(s.at, show, back)
+                        is Screen.Sizes -> DiskMapScreen(s.at, back)
+                        is Screen.Picture -> ImageScreen(s.row.root.fs, s.row.node, back)
+                        is Screen.Words -> TextScreen(s.row.root.fs, s.row.node, { stack.add(Screen.Hex(s.row)) }, back)
+                        is Screen.Hex -> HexScreen(s.row.root.fs, s.row.node, back)
+                        is Screen.Pdf -> PdfScreen(s.row.root.fs, s.row.node, back)
+                        is Screen.Database -> DatabaseScreen(s.row.root.fs, s.row.node, back)
+                        is Screen.Play -> PlayerScreen(s.row.root.fs, s.row.node, back)
                     }
                     CodeDialog(application as App)
                 }
@@ -72,15 +87,43 @@ class MainActivity : ComponentActivity() {
         } catch (e: ActivityNotFoundException) { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
     }
 
-    private fun open(row: Row) {
-        if (row.root.kind != RootKind.DRIVE) { browser.message = "Copy it to this device to open it"; return }
-        try {
-            val uri = FileProvider.getUriForFile(this, "$packageName.files", File(row.node.path))
-            val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(row.node.ext) ?: "*/*"
-            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-        } catch (e: ActivityNotFoundException) { browser.message = "No app here opens this kind of file"
-        } catch (e: IllegalArgumentException) { browser.message = "Can't hand this file to another app" }
+    private fun screenFor(row: Row): Screen? = when (row.node.ext) {
+        in imageTypes -> Screen.Picture(row)
+        in audioTypes, in videoTypes -> Screen.Play(row)
+        in textTypes -> Screen.Words(row)
+        "pdf" -> Screen.Pdf(row)
+        "db", "sqlite", "sqlite3" -> Screen.Database(row)
+        else -> null
     }
+
+    /** Anything DirDuo has no viewer for goes to another app, as a cached copy if it lives elsewhere. */
+    private fun hand(row: Row) {
+        lifecycleScope.launch {
+            try {
+                val f = withContext(Dispatchers.IO) { localCopy(applicationContext, row.root.fs, row.node) }
+                val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.files", f)
+                val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(row.node.ext) ?: "*/*"
+                startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            } catch (e: ActivityNotFoundException) { browser.message = "No app here opens this kind of file"
+            } catch (e: IllegalArgumentException) { browser.message = "Can't hand this file to another app"
+            } catch (e: IOException) { browser.message = e.message ?: "Can't open this file" }
+        }
+    }
+}
+
+private val textTypes = setOf("txt", "md", "log", "json", "xml", "html", "css", "js", "kt", "java", "py", "sh", "ini", "cfg", "conf", "csv", "yml", "yaml", "toml", "nfo", "srt", "bas", "c", "h", "cpp", "go", "rs", "ps1", "bat")
+
+private sealed interface Screen {
+    data object Devices : Screen
+    data object Servers : Screen
+    data class Search(val at: Row) : Screen
+    data class Sizes(val at: Row) : Screen
+    data class Picture(val row: Row) : Screen
+    data class Words(val row: Row) : Screen
+    data class Hex(val row: Row) : Screen
+    data class Pdf(val row: Row) : Screen
+    data class Database(val row: Row) : Screen
+    data class Play(val row: Row) : Screen
 }
 
 @Composable private fun Welcome(onAllow: () -> Unit) {
