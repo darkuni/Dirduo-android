@@ -40,8 +40,8 @@ class Showcase {
     }
 
     @Test fun pictures() {
-        for (d in sd.listFiles().orEmpty()) if (d.name in setOf("Hiking trip", "AAA from", "AAA to")) d.deleteRecursively()
-        val trip = File(sd, "Hiking trip").apply { mkdirs() }
+        for (d in sd.listFiles().orEmpty()) if (d.name in setOf("A day on the ridge", "AAA from", "AAA to")) d.deleteRecursively()
+        val trip = File(sd, "A day on the ridge").apply { mkdirs() }
         listOf("Trailhead" to 0xFF7DB5E8, "Ridge" to 0xFF5C8FD6, "Sunset" to 0xFFE58A6B).forEach { (n, s) -> landscape(File(trip, "$n.jpg"), s.toInt(), 0xFF2E6B4F.toInt()) }
         File(trip, "Packing list.txt").writeText("Water\nMap\nHeadlamp\nSnacks\n")
         val tablet = File(app.cacheDir, "tablet").apply { deleteRecursively(); listOf("Backups", "Movies", "Photos").forEach { File(this, it).mkdirs() } }
@@ -63,7 +63,7 @@ class Showcase {
             shot("pair")
             ui.onNodeWithText("Codes match").performClick(); t.join(15_000)
             ui.onNodeWithContentDescription("Back").performClick()
-            tap(0, "Hiking trip"); ui.waitUntil(40_000) { seen(0, "Sunset.jpg") }
+            tap(0, "A day on the ridge"); ui.waitUntil(40_000) { seen(0, "Sunset.jpg") }
             // close the phone's own storage in the lower pane, so the tablet is in view there
             tap(1, storageRoots(app).keys.first()); tap(1, "Living room tablet"); tap(1, "Internal storage"); tap(1, "Photos")
             for (n in listOf("Ridge.jpg", "Sunset.jpg")) ui.onNode(hasContentDescription("Select $n") and hasAnyAncestor(hasTestTag("pane0"))).performClick()
