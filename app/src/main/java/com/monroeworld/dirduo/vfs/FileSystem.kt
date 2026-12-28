@@ -33,6 +33,8 @@ interface FileSystem : Closeable {
     fun delete(path: String)
     fun rename(from: String, to: String)
     fun setModified(path: String, time: Long) {}
+    /** A folder that is really a link: deleting it must never empty what it points at. */
+    fun isLink(path: String): Boolean = false
     override fun close() {}
 }
 

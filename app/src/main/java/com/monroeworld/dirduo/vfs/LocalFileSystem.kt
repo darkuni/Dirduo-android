@@ -49,6 +49,8 @@ class LocalFileSystem(override val id: String = "local", override val label: Str
         if (!File(from).renameTo(target)) throw IOException("Can't rename $from")
     }
 
+    override fun isLink(path: String) = java.nio.file.Files.isSymbolicLink(File(path).toPath())
+
     override fun setModified(path: String, time: Long) {
         if (time > 0) File(path).setLastModified(time)
     }
