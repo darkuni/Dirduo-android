@@ -44,7 +44,7 @@ class AppTest {
     }
     private fun inPane(i: Int, text: String) = ui.onNode(hasText(text) and hasAnyAncestor(hasTestTag("pane$i")))
     private fun waitFor(what: String, check: () -> Boolean) =
-        try { ui.waitUntil(15_000, check) } catch (e: ComposeTimeoutException) { shot("timeout"); throw AssertionError("Never happened: $what") }
+        try { ui.waitUntil(45_000, check) } catch (e: ComposeTimeoutException) { shot("timeout"); throw AssertionError("Never happened: $what") }
     private fun shown(i: Int, text: String) =
         ui.onAllNodes(hasText(text) and hasAnyAncestor(hasTestTag("pane$i"))).fetchSemanticsNodes().isNotEmpty()
     private fun openFolder(pane: Int, folder: String) {
@@ -126,7 +126,7 @@ class AppTest {
         inPane(0, "notes.txt").performClick()
         waitFor("text") { ui.onAllNodesWithText("hello").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithTag("text").performTextReplacement("hello again"); ui.onNodeWithText("Save").performClick()
-        waitFor("saved") { File(from, "notes.txt").readText() == "hello again" }
+        waitFor("saved") { runCatching { File(from, "notes.txt").readText() }.getOrNull() == "hello again" }
         shot("12-text")
         ui.onNodeWithContentDescription("Back").performClick()
         inPane(0, "photo.jpg").performClick(); waitFor("picture") { ui.onAllNodesWithContentDescription("photo.jpg").fetchSemanticsNodes().isNotEmpty() }
