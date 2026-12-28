@@ -87,9 +87,58 @@ class AppTest {
         shot("7-archive")
         ui.onNodeWithText("Copy").performClick()
         waitFor("extracted file") { File(to, "readme.txt").exists() }
-        ui.onNodeWithText("Servers").performScrollTo().performClick()
+        ui.onNodeWithText("Servers").performClick()
         ui.onNodeWithText("Add server", useUnmergedTree = true).performClick()
         shot("8-server-form")
+    }
+
+    @Test fun vaultAndBrowserAccess() {
+        app.vault.dir.deleteRecursively()
+        ui.onNodeWithText("More").performClick(); shot("9-more"); ui.onNodeWithText("Vault").performClick()
+        ui.onNodeWithTag("newPass").performTextInput("correct horse"); ui.onNodeWithTag("newPass2").performTextInput("correct horse")
+        ui.onNodeWithText("Create vault").performClick()
+        waitFor("vault open") { app.vault.open.value != null }
+        ui.onNodeWithText("Lock now").performClick()
+        assertNull(app.vault.open.value)
+        ui.onNodeWithText("More").performClick(); ui.onNodeWithText("Vault").performClick()
+        ui.onNodeWithTag("pass").performTextInput("wrong"); ui.onNodeWithText("Unlock").performClick()
+        waitFor("wrong password message") { ui.onAllNodesWithText("Wrong password").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithTag("pass").performTextInput("correct horse"); ui.onNodeWithText("Unlock").performClick()
+        waitFor("unlocked") { app.vault.open.value != null }
+        shot("10-vault")
+        app.vault.lock(); app.vault.dir.deleteRecursively()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithText("More").performClick(); ui.onNodeWithText("Browser access").performClick()
+        ui.onNode(isToggleable()).performClick()
+        waitFor("PIN") { ui.onAllNodesWithTag("pin").fetchSemanticsNodes().isNotEmpty() }
+        shot("11-web")
+        app.web.stop()
+    }
+
+    @Test fun viewersOpen() {
+        val pic = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF2E8B57.toInt()) }
+        File(from, "photo.jpg").outputStream().use { pic.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        File(from, "tone.wav").writeBytes(wav())
+        openFolder(0, "AAA from")
+        waitFor("files") { shown(0, "notes.txt") }
+        inPane(0, "notes.txt").performClick()
+        waitFor("text") { ui.onAllNodesWithText("hello").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithTag("text").performTextReplacement("hello again"); ui.onNodeWithText("Save").performClick()
+        waitFor("saved") { File(from, "notes.txt").readText() == "hello again" }
+        shot("12-text")
+        ui.onNodeWithContentDescription("Back").performClick()
+        inPane(0, "photo.jpg").performClick(); waitFor("picture") { ui.onAllNodesWithContentDescription("photo.jpg").fetchSemanticsNodes().isNotEmpty() }
+        shot("13-picture"); ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNode(hasScrollAction() and hasTestTag("pane0")).performScrollToNode(hasText("tone.wav"))
+        inPane(0, "tone.wav").performClick(); Thread.sleep(3000)
+        assertTrue(ui.onAllNodesWithText("Can't play", substring = true).fetchSemanticsNodes().isEmpty())
+        shot("14-player"); ui.onNodeWithContentDescription("Back").performClick()
+    }
+
+    private fun wav(): ByteArray {
+        val n = 8000 * 5
+        return java.nio.ByteBuffer.allocate(44 + n).order(java.nio.ByteOrder.LITTLE_ENDIAN).put("RIFF".toByteArray()).putInt(36 + n).put("WAVEfmt ".toByteArray())
+            .putInt(16).putShort(1).putShort(1).putInt(8000).putInt(8000).putShort(1).putShort(8).put("data".toByteArray()).putInt(n).put(ByteArray(n) { (128 + 40 * Math.sin(it / 3.0)).toInt().toByte() }).array()
     }
 
     /** Real AndroidKeyStore keys and real TLS; one emulator plays both devices. */

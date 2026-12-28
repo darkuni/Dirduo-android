@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DirDuo</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f8,#121821);--card:light-dark(#fff,#1a2330);--ink:light-dark(#1f2937,#e9edf3);--dim:light-dark(#556173,#a9b4c4);--line:light-dark(#d5dbe4,#2b3646);--blue:light-dark(#1f6fc6,#7db0ff);--green:light-dark(#128a5b,#74cfa0);--red:light-dark(#b3321f,#ff9a8b)}
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:960px;margin:0 auto;padding:16px}h1{font-size:20px;margin:0}header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:8px 0 16px}
+button{font:inherit;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}button.go{background:var(--blue);color:var(--bg);border-color:transparent}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+nav{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px}nav button{border:0;background:none;padding:4px 8px;color:var(--blue)}
+ul{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+li{display:grid;grid-template-columns:1fr auto auto auto;gap:12px;align-items:center;padding:6px 14px;border-top:1px solid var(--line)}li:first-child{border-top:0}
+.name{all:unset;cursor:pointer;overflow-wrap:anywhere;padding:8px 0}.dir{font-weight:600;color:var(--blue)}.dim{color:var(--dim);font-size:14px;white-space:nowrap}
+li button.small{padding:4px 10px;font-size:14px}.drop{outline:3px dashed var(--green);outline-offset:6px;border-radius:16px}
+#say{min-height:24px;margin:12px 0;color:var(--dim)}#say.bad{color:var(--red)}form{max-width:320px;margin:18vh auto;display:grid;gap:14px}
+input{font:inherit;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}#pin{font-size:28px;letter-spacing:.3em;text-align:center}
+@media(max-width:600px){li{grid-template-columns:1fr auto auto}.time{display:none}}
+</style></head><body><main>
+<form id="login" hidden><h1>DirDuo</h1><label for="pin">PIN shown on the device</label><input id="pin" inputmode="numeric" autocomplete="off" maxlength="6" required><button class="go">Open files</button></form>
+<section id="files" hidden><header><h1>DirDuo</h1><button class="go" id="up">Upload files</button><button id="mk">New folder</button><input type="file" id="pick" multiple hidden></header><nav id="crumbs"></nav><ul id="list"></ul></section>
+<p id="say" role="status"></p></main>
+<script>
+const $=i=>document.getElementById(i),q=encodeURIComponent;let here="";
+const say=(t,bad)=>{$("say").textContent=t;$("say").className=bad?"bad":""};
+const size=n=>{const u=["B","KB","MB","GB","TB"];let i=0;while(n>=1000&&i<4){n/=1000;i++}return(i?n.toFixed(1):n)+" "+u[i]};
+async function call(m,u,body){const r=await fetch(u,{method:m,body,headers:m=="POST"?{"X-DirDuo":"1"}:{}});if(r.status==401&&u!="/login"){show(false);throw Error("Enter the PIN")}if(!r.ok)throw Error(await r.text());return r}
+function show(on){$("login").hidden=on;$("files").hidden=!on;if(!on)$("pin").focus()}
+async function go(p){try{const l=await(await call("GET","/list?path="+q(p))).json();here=p;show(true);say(l.length?"":"This folder is empty.");draw(l)}catch(e){say(e.message,$("login").hidden)}}
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function draw(l){const deep=here!="";$("up").disabled=$("mk").disabled=!deep;const c=$("crumbs");c.replaceChildren();let p="";
+ for(const s of["Storage",...here.split("/").filter(Boolean)]){if(s!="Storage"||c.childElementCount)p+="/"+s;const b=el("button","",s),t=p;b.onclick=()=>go(t);c.append(b)}
+ $("list").replaceChildren(...l.map(f=>{const li=el("li"),full=here+"/"+f.name,n=el("button","name"+(f.dir?" dir":""),f.name);
+  n.onclick=()=>f.dir?go(full):location.assign("/file?path="+q(full));li.append(n,el("span","dim",f.dir?"":size(f.size)),el("span","dim time",new Date(f.time).toLocaleDateString()));
+  if(deep){const w=el("span"),r=el("button","small","Rename"),d=el("button","small","Delete");w.append(r," ",d);li.append(w);
+   r.onclick=()=>{const t=prompt("New name",f.name);if(t&&t!=f.name)act("/rename?path="+q(full)+"&to="+q(here+"/"+t))};
+   d.onclick=()=>{if(confirm("Delete "+f.name+(f.dir?" and everything in it":"")+"? This is permanent."))act("/delete?path="+q(full))}}
+  return li}))}
+async function act(u){try{await call("POST",u);await go(here)}catch(e){say(e.message,true)}}
+async function send(files){const bad=[];let i=0;for(const f of files){say(`Uploading ${f.name} (${++i} of ${files.length})`);try{await call("POST","/upload?path="+q(here+"/"+f.name),f)}catch(e){bad.push(f.name+": "+e.message)}}await go(here);say(bad.length?bad.join("; "):`Uploaded ${files.length}`,bad.length)}
+$("login").onsubmit=async e=>{e.preventDefault();try{await call("POST","/login",$("pin").value);$("pin").value="";say("");go("")}catch(x){say(x.message,true)}};
+$("up").onclick=()=>$("pick").click();$("pick").onchange=e=>{send([...e.target.files]);e.target.value=""};
+$("mk").onclick=()=>{const n=prompt("Folder name");if(n)act("/mkdir?path="+q(here+"/"+n))};
+const z=$("list");addEventListener("dragover",e=>{e.preventDefault();if(here)z.classList.add("drop")});addEventListener("dragleave",()=>z.classList.remove("drop"));
+addEventListener("drop",e=>{e.preventDefault();z.classList.remove("drop");if(here&&e.dataTransfer.files.length)send([...e.dataTransfer.files])});go("");
+</script></body></html>

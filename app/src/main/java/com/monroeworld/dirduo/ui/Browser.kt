@@ -15,6 +15,7 @@ import com.monroeworld.dirduo.net.open
 import com.monroeworld.dirduo.jobs.RenamePlan
 import com.monroeworld.dirduo.jobs.applyRename
 import com.monroeworld.dirduo.storageRoots
+import com.monroeworld.dirduo.vault.VaultFileSystem
 import com.monroeworld.dirduo.vfs.FileSystem
 import com.monroeworld.dirduo.vfs.LocalFileSystem
 import com.monroeworld.dirduo.vfs.Node
@@ -30,13 +31,14 @@ import java.io.File
 import java.io.IOException
 
 /** A place the tree can start: a drive or a paired device. */
-enum class RootKind { DRIVE, DEVICE, SERVER, ARCHIVE }
+enum class RootKind { DRIVE, DEVICE, SERVER, ARCHIVE, VAULT, FAVORITE }
 data class Root(val fs: FileSystem, val node: Node, val label: String, val kind: RootKind) {
+    val id = if (kind == RootKind.FAVORITE) "fav:${node.path}|${fs.id}" else fs.id
     val remote get() = kind == RootKind.DEVICE || kind == RootKind.SERVER
 }
 
 data class Row(val root: Root, val node: Node, val depth: Int, val isRoot: Boolean) {
-    val key get() = root.fs.id + ":" + node.path
+    val key get() = root.id + ":" + node.path
 }
 
 /** One tree. Folders open in place, so two distant folders can be on screen at once. */
@@ -52,7 +54,7 @@ class PaneState(private val scope: CoroutineScope, private val say: (String) -> 
     /** The folder that pastes and new folders land in. */
     var here by mutableStateOf<Row?>(null)
 
-    private fun key(r: Root, n: Node) = r.fs.id + ":" + n.path
+    private fun key(r: Root, n: Node) = r.id + ":" + n.path
     fun isOpen(row: Row) = open[row.key] == true
 
     val rows: List<Row> get() {
@@ -72,8 +74,8 @@ class PaneState(private val scope: CoroutineScope, private val say: (String) -> 
     fun setRoots(new: List<Root>) {
         roots.clear(); roots.addAll(new)
         val ids = new.map { key(it, it.node) }
-        if (here?.let { h -> new.none { it.fs.id == h.root.fs.id } } != false)
-            here = new.firstOrNull()?.let { Row(it, it.node, 0, true) }
+        if (here?.let { h -> new.none { it.id == h.root.id } } != false)
+            new.firstOrNull()?.let { r -> Row(r, r.node, 0, true).let { here = it; if (!isOpen(it)) toggle(it) } } ?: run { here = null }
         selected.keys.retainAll { k -> ids.any { k.startsWith(it) } }
     }
 
@@ -110,12 +112,12 @@ class PaneState(private val scope: CoroutineScope, private val say: (String) -> 
 
     fun refresh() {
         roots.toList().forEach { r ->
-            open.keys.filter { it.startsWith(r.fs.id + ":") && it !in inside && (it.removePrefix(r.fs.id + ":").trimEnd('/') + "/").startsWith(r.node.path.trimEnd('/') + "/") }.forEach { k ->
-                val path = k.removePrefix(r.fs.id + ":")
+            open.keys.filter { it.startsWith(r.id + ":") && it !in inside && (it.removePrefix(r.id + ":").trimEnd('/') + "/").startsWith(r.node.path.trimEnd('/') + "/") }.forEach { k ->
+                val path = k.removePrefix(r.id + ":")
                 load(r, Node(path, true)) {
-                    val now = kids[k].orEmpty().map { r.fs.id + ":" + it.path }.toSet()
+                    val now = kids[k].orEmpty().map { r.id + ":" + it.path }.toSet()
                     val prefix = path.trimEnd('/') + "/"
-                    selected.values.filter { it.root.fs.id == r.fs.id && it.node.path.startsWith(prefix) &&
+                    selected.values.filter { it.root.id == r.id && it.node.path.startsWith(prefix) &&
                         !it.node.path.removePrefix(prefix).contains('/') && it.key !in now }.forEach { selected.remove(it.key) }
                 }
             }
@@ -133,11 +135,13 @@ class Browser(app: Application) : AndroidViewModel(app) {
     var single by mutableStateOf(false)
     val source get() = panes[active]
     val dest get() = panes[1 - active]
+    private val prefs = app.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
     private val remotes = HashMap<String, FileSystem>()
 
     init {
         viewModelScope.launch { duo.peers.paired.collect { reloadRoots() } }
         viewModelScope.launch { duo.servers.servers.drop(1).collect { reloadRoots() } }
+        viewModelScope.launch { duo.vault.open.drop(1).collect { reloadRoots() } }
         viewModelScope.launch { duo.jobs.finished.drop(1).collect { panes.forEach(PaneState::refresh) } }
         if (duo.peers.sharingWanted) io { duo.peers.startSharing() }
     }
@@ -154,9 +158,27 @@ class Browser(app: Application) : AndroidViewModel(app) {
             val k = "server:" + s.copy(pin = null).hashCode() + s.id
             Root(remotes.getOrPut(k) { s.open { pin -> duo.servers.pin(s.id, pin) } }, Node("/", true), s.title, RootKind.SERVER)
         }
+        val withVault = duo.vault.open.value?.let { list + Root(VaultFileSystem(it), Node("/", true), "Vault", RootKind.VAULT) } ?: list
+        val stars = favorites().filter { File(it).isDirectory }.map { Root(local, Node(it, true), it.substringAfterLast('/'), RootKind.FAVORITE) }
         val live = paired.map { it.peer.fingerprint } + servers.map { "server:" + it.copy(pin = null).hashCode() + it.id }
         (remotes.keys - live.toSet()).forEach { fp -> remotes.remove(fp)?.let { io { it.close() } } }
-        panes.forEach { it.setRoots(list) }
+        panes.forEach { it.setRoots(withVault + stars) }
+    }
+
+    private fun favorites() = prefs.getStringSet("favorites", emptySet())!!.sortedBy { it.substringAfterLast('/').lowercase() }
+
+    fun favorite(paths: List<String>, on: Boolean) {
+        val now = favorites().toSet()
+        prefs.edit().putStringSet("favorites", if (on) now + paths else now - paths.toSet()).apply()
+        reloadRoots()
+        source.selected.clear()
+    }
+
+    fun compress() {
+        val to = dest.here ?: return
+        if (to.root.kind == RootKind.DEVICE && to.node.path == "/") { message = "Open a storage on ${to.root.label} first"; return }
+        picked().groupBy { it.root.fs }.forEach { (fs, rows) -> duo.jobs.zip(fs, rows.map { it.node }, to.root.fs, to.node.path) }
+        source.selected.clear()
     }
 
     private fun io(block: () -> Unit) {
@@ -168,7 +190,7 @@ class Browser(app: Application) : AndroidViewModel(app) {
     /** Selected rows, minus anything already inside a selected folder. */
     fun picked(): List<Row> {
         val all = source.selected.values.toList()
-        return all.filter { r -> all.none { it !== r && it.root.fs.id == r.root.fs.id && r.node.path.startsWith(it.node.path.trimEnd('/') + "/") } }
+        return all.distinctBy { it.root.fs.id + it.node.path }.filter { r -> all.none { it !== r && it.root.fs.id == r.root.fs.id && it.node.path != r.node.path && r.node.path.startsWith(it.node.path.trimEnd('/') + "/") } }
     }
 
     fun transfer(move: Boolean) {
@@ -177,6 +199,18 @@ class Browser(app: Application) : AndroidViewModel(app) {
         if (to.root.kind == RootKind.DEVICE && dir == "/") { message = "Open a storage on ${to.root.label} first"; return }
         picked().groupBy { it.root.fs }.forEach { (fs, rows) -> duo.jobs.copy(fs, rows.map { it.node }, to.root.fs, dir, move) }
         source.selected.clear()
+    }
+
+    /** An app's APKs into their own folder in the target pane, since split apps need every piece. */
+    fun backUp(apks: List<Node>, name: String) {
+        val to = dest.here ?: return
+        val folder = name.map { if (it in "/\\:*?\"<>|" || it.isISOControl()) '-' else it }.joinToString("").trim().ifEmpty { "App" }
+        viewModelScope.launch {
+            try {
+                val dir = withContext(Dispatchers.IO) { com.monroeworld.dirduo.jobs.freeName(to.root.fs, to.node.path, Node(joinPath(to.node.path, folder), true)).also(to.root.fs::mkdir) }
+                duo.jobs.copy(LocalFileSystem(), apks, to.root.fs, dir, false)
+            } catch (e: IOException) { message = e.message }
+        }
     }
 
     fun delete() {

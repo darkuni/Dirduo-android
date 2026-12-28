@@ -7,11 +7,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.*
@@ -23,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -39,27 +38,44 @@ import com.monroeworld.dirduo.vfs.Node
 
 private enum class Ask { NONE, DELETE, FOLDER, RENAME }
 
-@Composable fun MainScreen(b: Browser, onDevices: () -> Unit, onServers: () -> Unit, onSearch: (Row) -> Unit, onMap: (Row) -> Unit, onOpen: (Row) -> Unit) {
+@Composable fun MainScreen(b: Browser, go: Go) {
     val app = LocalContext.current.applicationContext as App
     val snack = remember { SnackbarHostState() }
     var ask by remember { mutableStateOf(Ask.NONE) }
     LaunchedEffect(b.message) { b.message?.let { b.message = null; snack.showSnackbar(it) } }
+    val keys = Modifier.onPreviewKeyEvent { e ->
+        if (e.type != KeyEventType.KeyDown || ask != Ask.NONE) return@onPreviewKeyEvent false
+        val some = b.source.selected.isNotEmpty()
+        val editable = some && b.source.selected.values.all { it.root.fs.writable }
+        when {
+            e.key == Key.Tab && !e.isShiftPressed && !e.isCtrlPressed -> b.active = 1 - b.active
+            some && (e.key == Key.F5 || (e.isCtrlPressed && e.key == Key.C)) -> b.transfer(false)
+            editable && (e.key == Key.F6 || (e.isCtrlPressed && e.key == Key.X)) -> b.transfer(true)
+            editable && e.key == Key.F2 -> ask = Ask.RENAME
+            editable && e.key == Key.Delete -> ask = Ask.DELETE
+            e.key == Key.F7 && b.source.here?.root?.fs?.writable == true -> ask = Ask.FOLDER
+            e.isCtrlPressed && e.key == Key.F -> b.source.here?.let(go.search)
+            else -> return@onPreviewKeyEvent false
+        }
+        true
+    }
     Scaffold(
+        modifier = keys,
         snackbarHost = { SnackbarHost(snack) },
         bottomBar = {
             Column {
                 JobStrip(app)
-                Actions(b, onDevices, onServers, onSearch, onMap) { ask = it }
+                Actions(b, go) { ask = it }
             }
         },
     ) { pad ->
         BoxWithConstraints(Modifier.padding(pad).fillMaxSize().padding(8.dp)) {
             val wide = maxWidth > maxHeight
-            if (b.single) Pane(b, b.active, Modifier.fillMaxSize(), onOpen)
+            if (b.single) Pane(b, b.active, Modifier.fillMaxSize(), go.open)
             else if (wide) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                repeat(2) { Pane(b, it, Modifier.weight(1f).fillMaxHeight(), onOpen) }
+                repeat(2) { Pane(b, it, Modifier.weight(1f).fillMaxHeight(), go.open) }
             } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                repeat(2) { Pane(b, it, Modifier.weight(if (it == b.active) 1.35f else 1f).fillMaxWidth(), onOpen) }
+                repeat(2) { Pane(b, it, Modifier.weight(if (it == b.active) 1.35f else 1f).fillMaxWidth(), go.open) }
             }
         }
     }
@@ -90,7 +106,7 @@ private enum class Ask { NONE, DELETE, FOLDER, RENAME }
 }
 
 /** Only archives on this device open in place; an APK is something to install, not a folder. */
-val Row.isArchive get() = root.kind == RootKind.DRIVE && node.ext != "apk" && ArchiveFileSystem.kindOf(node.name) != null
+val Row.isArchive get() = (root.kind == RootKind.DRIVE || root.kind == RootKind.FAVORITE) && node.ext != "apk" && ArchiveFileSystem.kindOf(node.name) != null
 
 fun title(r: Row) = if (r.isRoot) r.root.label else r.node.name
 
@@ -156,7 +172,12 @@ fun title(r: Row) = if (r.isRoot) r.root.label else r.node.name
 }
 
 @Composable private fun detail(row: Row): String? {
-    if (row.isRoot) return when (row.root.kind) { RootKind.DEVICE -> "Paired device"; RootKind.SERVER -> "Server"; else -> null }
+    if (row.isRoot && row.root.kind == RootKind.DRIVE) {
+        val c = LocalContext.current
+        val (free, all) = remember(row.key) { runCatching { android.os.StatFs(row.node.path).let { it.availableBytes to it.totalBytes } }.getOrDefault(0L to 0L) }
+        return if (all > 0) "${Formatter.formatShortFileSize(c, free)} free of ${Formatter.formatShortFileSize(c, all)}" else null
+    }
+    if (row.isRoot) return when (row.root.kind) { RootKind.DEVICE -> "Paired device"; RootKind.SERVER -> "Server"; RootKind.VAULT -> "Unlocked"; RootKind.FAVORITE -> row.node.path.substringBeforeLast('/'); else -> null }
     val c = LocalContext.current
     val day = if (row.node.modified > 0) DateUtils.formatDateTime(c, row.node.modified, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL or DateUtils.FORMAT_SHOW_YEAR) else null
     return listOfNotNull(if (row.node.isDir) null else Formatter.formatShortFileSize(c, row.node.size), day).joinToString("  ").ifEmpty { null }
@@ -170,6 +191,8 @@ val archiveTypes = setOf("zip", "7z", "rar", "tar", "gz", "tgz", "xz", "bz2", "j
 private fun iconFor(row: Row, open: Boolean): ImageVector = when {
     row.isRoot && row.root.kind == RootKind.DEVICE -> Icons.Rounded.Devices
     row.isRoot && row.root.kind == RootKind.SERVER -> Icons.Rounded.Dns
+    row.isRoot && row.root.kind == RootKind.VAULT -> Icons.Rounded.LockOpen
+    row.isRoot && row.root.kind == RootKind.FAVORITE -> Icons.Rounded.Star
     row.isRoot -> Icons.Rounded.SdStorage
     row.node.isDir -> if (open) Icons.Rounded.FolderOpen else Icons.Rounded.Folder
     row.node.ext in imageTypes -> Icons.Rounded.Image
@@ -186,28 +209,59 @@ private fun iconFor(row: Row, open: Boolean): ImageVector = when {
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
-@Composable private fun Actions(b: Browser, onDevices: () -> Unit, onServers: () -> Unit, onSearch: (Row) -> Unit, onMap: (Row) -> Unit, ask: (Ask) -> Unit) {
-    val some = b.source.selected.isNotEmpty()
+/** Five buttons that always fit: file actions while something is selected, places to go when nothing is. */
+@Composable private fun Actions(b: Browser, go: Go, ask: (Ask) -> Unit) {
+    val rows = b.source.selected.values
+    var more by remember { mutableStateOf(false) }
+    @Composable fun item(t: String, on: Boolean = true, f: () -> Unit) = DropdownMenuItem({ Text(t) }, { more = false; f() }, enabled = on)
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.navigationBarsPadding().fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 6.dp)) {
-            Action("Copy", Icons.Rounded.ContentCopy, some) { b.transfer(false) }
-            Action("Move", Icons.AutoMirrored.Rounded.DriveFileMove, some) { b.transfer(true) }
-            Action("Rename", Icons.Rounded.DriveFileRenameOutline, some) { ask(Ask.RENAME) }
-            Action("Delete", Icons.Rounded.DeleteOutline, some) { ask(Ask.DELETE) }
-            Action("Folder", Icons.Rounded.CreateNewFolder, b.source.here?.node?.isDir == true) { ask(Ask.FOLDER) }
-            Action("Search", Icons.Rounded.Search, b.source.here != null) { b.source.here?.let(onSearch) }
-            Action("Sizes", Icons.Rounded.DonutLarge, b.source.here != null) { b.source.here?.let(onMap) }
-            Action("Devices", Icons.Rounded.Devices, true, onDevices)
-            Action("Servers", Icons.Rounded.Dns, true, onServers)
-            Action(if (b.single) "Two panes" else "One pane", if (b.single) Icons.Rounded.VerticalSplit else Icons.Rounded.CropSquare, true) { b.single = !b.single }
-            Action(if (b.source.showHidden) "Hide dots" else "Show dots", Icons.Rounded.Visibility, true) { b.panes.forEach { it.showHidden = !it.showHidden } }
-            Action("Refresh", Icons.Rounded.Refresh, true) { b.reloadRoots(); b.panes.forEach(PaneState::refresh) }
+        Row(Modifier.navigationBarsPadding().fillMaxWidth().padding(vertical = 4.dp)) {
+            if (rows.isNotEmpty()) {
+                val editable = rows.all { it.root.fs.writable }
+                Action("Copy", Icons.Rounded.ContentCopy) { b.transfer(false) }
+                Action("Move", Icons.AutoMirrored.Rounded.DriveFileMove, editable) { b.transfer(true) }
+                Action("Rename", Icons.Rounded.DriveFileRenameOutline, editable) { ask(Ask.RENAME) }
+                Action("Delete", Icons.Rounded.DeleteOutline, editable) { ask(Ask.DELETE) }
+            } else {
+                Action("Folder", Icons.Rounded.CreateNewFolder, b.source.here?.root?.fs?.writable == true) { ask(Ask.FOLDER) }
+                Action("Search", Icons.Rounded.Search, b.source.here != null) { b.source.here?.let(go.search) }
+                Action("Devices", Icons.Rounded.Devices, onClick = go.devices)
+                Action("Servers", Icons.Rounded.Dns, onClick = go.servers)
+            }
+            Box(Modifier.weight(1f)) {
+                Row { Action("More", Icons.Rounded.MoreHoriz) { more = true } }
+                DropdownMenu(more, { more = false }) {
+                    if (rows.isNotEmpty()) {
+                        val files = rows.all { !it.node.isDir }
+                        item("Share", files) { go.share(rows.toList()) }
+                        item("Compress to the other pane") { b.compress() }
+                        item("Open in another app", rows.size == 1 && files) { go.openWith(rows.first()) }
+                        item("View as hex", rows.size == 1 && files) { go.hex(rows.first()) }
+                        item("Add to favorites", rows.all { it.node.isDir && (it.root.kind == RootKind.DRIVE || it.root.kind == RootKind.FAVORITE) }) { b.favorite(rows.map { it.node.path }, true) }
+                        item("Select none") { b.source.selected.clear() }
+                    } else {
+                        val at = b.source.here
+                        item("What's using space", at != null) { go.sizes(at!!) }
+                        item("Browser access", f = go.web)
+                        item("Vault", f = go.vault)
+                        item("Apps", f = go.apps)
+                        if (at?.root?.kind == RootKind.FAVORITE && at.isRoot) item("Remove from favorites") { b.favorite(listOf(at.node.path), false) }
+                        HorizontalDivider()
+                        item(if (b.single) "Two panes" else "One pane") { b.single = !b.single }
+                        item(if (b.source.showHidden) "Hide hidden files" else "Show hidden files") { val to = !b.source.showHidden; b.panes.forEach { it.showHidden = to } }
+                        item("Refresh") { b.reloadRoots(); b.panes.forEach(PaneState::refresh) }
+                    }
+                }
+            }
         }
     }
 }
 
-@Composable private fun Action(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
-    TextButton(onClick, enabled = enabled, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+class Go(val devices: () -> Unit, val servers: () -> Unit, val search: (Row) -> Unit, val sizes: (Row) -> Unit, val web: () -> Unit, val vault: () -> Unit,
+    val apps: () -> Unit, val hex: (Row) -> Unit, val share: (List<Row>) -> Unit, val openWith: (Row) -> Unit, val open: (Row) -> Unit)
+
+@Composable private fun RowScope.Action(label: String, icon: ImageVector, enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(onClick, Modifier.weight(1f), enabled = enabled, contentPadding = PaddingValues(vertical = 6.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, null)
             Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)

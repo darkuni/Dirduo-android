@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import com.monroeworld.dirduo.vfs.FileSystem
 import com.monroeworld.dirduo.vfs.Node
+import com.monroeworld.dirduo.vfs.joinPath
+import com.monroeworld.dirduo.vfs.parentPath
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -92,6 +94,11 @@ class JobCenter(private val context: Context) {
         run((if (move) "Moving " else "Copying ") + count(items)) { it.copy(from, items, to, dir, move) }
 
     fun delete(fs: FileSystem, items: List<Node>) = run("Deleting " + count(items)) { it.delete(fs, items) }
+
+    fun zip(from: FileSystem, items: List<Node>, to: FileSystem, dir: String) = run("Compressing " + count(items)) { t ->
+        val stem = if (items.size == 1) items[0].name else parentPath(items[0].path).substringAfterLast('/').ifEmpty { "Archive" }
+        t.zip(from, items, to, freeName(to, dir, Node(joinPath(dir, "$stem.zip"), false)))
+    }
 
     fun dismiss(job: Job) = _jobs.update { it - job }
 

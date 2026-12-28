@@ -142,6 +142,37 @@ class Transfer(private val host: JobHost) {
         return true
     }
 
+    /** Packs [items] into one zip at [target]. An unfinished zip is never left behind. */
+    fun zip(from: FileSystem, items: List<Node>, to: FileSystem, target: String) {
+        items.forEach { measure(from, it) }
+        try {
+            val z = java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(to.write(target), 256 * 1024))
+            var finished = false
+            try {
+                items.forEach { pack(from, it, it.name, z) }
+                finished = true
+            } finally { if (finished) z.close() else runCatching { z.close() } }
+        } catch (e: Throwable) { runCatching { to.delete(target) }; throw e }
+    }
+
+    private fun pack(from: FileSystem, n: Node, name: String, z: java.util.zip.ZipOutputStream) {
+        host.checkpoint()
+        val e = java.util.zip.ZipEntry(if (n.isDir) "$name/" else name).apply { if (n.modified > 0) time = n.modified }
+        if (n.isDir) {
+            z.putNextEntry(e); z.closeEntry()
+            if (!from.isLink(n.path)) from.list(n.path).forEach { pack(from, it, "$name/${it.name}", z) }
+            return
+        }
+        update { copy(current = n.name) }
+        from.read(n.path).use { i ->
+            z.putNextEntry(e)
+            val buf = ByteArray(256 * 1024)
+            while (true) { host.checkpoint(); val c = i.read(buf); if (c < 0) break; z.write(buf, 0, c); update { copy(bytesDone = bytesDone + c) } }
+            z.closeEntry()
+        }
+        update { copy(filesDone = filesDone + 1) }
+    }
+
     private fun skipped(n: Node): Boolean {
         update { copy(filesDone = filesDone + 1, bytesDone = bytesDone + n.size) }
         return false

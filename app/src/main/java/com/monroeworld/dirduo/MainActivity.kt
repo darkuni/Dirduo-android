@@ -46,8 +46,11 @@ class MainActivity : ComponentActivity() {
                     val show: (Row) -> Unit = { row -> screenFor(row)?.let(stack::add) ?: hand(row) }
                     if (!allowed) Welcome(::request)
                     else when (val s = stack.lastOrNull()) {
-                        null -> MainScreen(browser, { stack.add(Screen.Devices) }, { stack.add(Screen.Servers) },
-                            { stack.add(Screen.Search(it)) }, { stack.add(Screen.Sizes(it)) }, show)
+                        null -> MainScreen(browser, Go({ stack.add(Screen.Devices) }, { stack.add(Screen.Servers) }, { stack.add(Screen.Search(it)) }, { stack.add(Screen.Sizes(it)) },
+                            { stack.add(Screen.Web) }, { stack.add(Screen.Vault) }, { stack.add(Screen.Apps) }, { stack.add(Screen.Hex(it)) }, ::share, ::hand, show))
+                        Screen.Web -> WebScreen(back)
+                        Screen.Vault -> VaultScreen(back)
+                        Screen.Apps -> AppsScreen(browser, back)
                         Screen.Devices -> DevicesScreen(back)
                         Screen.Servers -> ServersScreen(back)
                         is Screen.Search -> SearchScreen(s.at, show, back)
@@ -96,6 +99,19 @@ class MainActivity : ComponentActivity() {
         else -> null
     }
 
+    private fun share(rows: List<Row>) {
+        lifecycleScope.launch {
+            try {
+                val uris = withContext(Dispatchers.IO) { rows.map { FileProvider.getUriForFile(this@MainActivity, "$packageName.files", localCopy(applicationContext, it.root.fs, it.node)) } }
+                val type = rows.map { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.node.ext) ?: "*/*" }.distinct().singleOrNull() ?: "*/*"
+                val i = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0]) else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                i.setType(type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                i.clipData = android.content.ClipData.newRawUri("", uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
+                startActivity(Intent.createChooser(i, null))
+            } catch (e: IOException) { browser.message = e.message ?: "Can't share this" } catch (e: IllegalArgumentException) { browser.message = "Can't share files from here" }
+        }
+    }
+
     /** Anything DirDuo has no viewer for goes to another app, as a cached copy if it lives elsewhere. */
     private fun hand(row: Row) {
         lifecycleScope.launch {
@@ -116,6 +132,9 @@ private val textTypes = setOf("txt", "md", "log", "json", "xml", "html", "css", 
 private sealed interface Screen {
     data object Devices : Screen
     data object Servers : Screen
+    data object Web : Screen
+    data object Vault : Screen
+    data object Apps : Screen
     data class Search(val at: Row) : Screen
     data class Sizes(val at: Row) : Screen
     data class Picture(val row: Row) : Screen

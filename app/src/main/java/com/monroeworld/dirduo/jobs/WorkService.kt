@@ -32,10 +32,10 @@ class WorkService : Service() {
         val app = application as App
         show(note(getString(R.string.working)))
         scope.launch {
-            combine(app.jobs.jobs, app.jobs.finished, app.peers.sharing) { jobs, _, sharing -> jobs.count { it.active } to sharing }
-                .collect { (n, sharing) ->
-                    if (n == 0 && !sharing) stopSelf()
-                    else nm.notify(1, note(if (n > 0) resources.getQuantityString(R.plurals.jobs_running, n, n) else getString(R.string.sharing_on)))
+            combine(app.jobs.jobs, app.jobs.finished, app.peers.sharing, app.web.info) { jobs, _, sharing, web -> Triple(jobs.count { it.active }, sharing, web != null) }
+                .collect { (n, sharing, web) ->
+                    if (n == 0 && !sharing && !web) stopSelf()
+                    else nm.notify(1, note(if (n > 0) resources.getQuantityString(R.plurals.jobs_running, n, n) else getString(if (web) R.string.web_on else R.string.sharing_on)))
                 }
         }
     }

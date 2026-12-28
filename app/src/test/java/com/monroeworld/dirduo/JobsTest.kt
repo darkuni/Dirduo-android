@@ -108,6 +108,13 @@ class JobsTest {
         assertTrue(names(a).isEmpty()); assertTrue(keep.exists())
     }
 
+    @Test fun zipsATreeAndCleansUpWhenItFails() {
+        Transfer(Host()).zip(fs, listOf(n(File(a, "d"))), fs, File(b, "o.zip").path)
+        java.util.zip.ZipFile(File(b, "o.zip")).use { z -> assertEquals(listOf("d/", "d/1.txt", "d/e/", "d/e/2.txt"), z.entries().asSequence().map { it.name }.sorted().toList()); assertEquals("two!", z.getInputStream(z.getEntry("d/e/2.txt")).readBytes().decodeToString()) }
+        try { Transfer(Host(stopAfter = 5)).zip(fs, listOf(n(File(a, "d"))), fs, File(b, "x.zip").path); fail() } catch (e: CancellationException) { }
+        assertFalse(File(b, "x.zip").exists())
+    }
+
     @Test fun batchRename() {
         File(a, "x.jpg").writeText("x"); File(a, "y.jpg").writeText("y"); File(a, "z.txt").writeText("z")
         val items = listOf(n(File(a, "x.jpg")), n(File(a, "y.jpg")))
