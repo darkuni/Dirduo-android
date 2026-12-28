@@ -79,7 +79,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: bash scripts/device-test.sh
       - name: Publish screenshots to the ci-shots branch
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch'
         run: |
           d=$(mktemp -d); mkdir -p "$d/api${{ matrix.api }}"
           cp out/shots/*.png out/tests.txt out/summary.txt "$d/api${{ matrix.api }}/" 2>/dev/null || true
@@ -122,7 +122,7 @@ jobs:
         shell: pwsh
         run: ./testpeer/e2e.ps1
       - name: Publish screenshots to a side branch
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch'
         run: |
           d=$(mktemp -d); cp shots/* "$d/" 2>/dev/null || true
           cd "$d" && git init -q -b shots && git add -A
