@@ -14,6 +14,9 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    packaging {
+        resources.excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
+    }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -29,6 +32,14 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.coroutines)
     implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.jcifs)
+    implementation(libs.jsch)
+    implementation(libs.commons.net)
+    implementation(libs.okhttp)
+    implementation(libs.commons.compress)
+    implementation(libs.xz)
+    implementation(libs.junrar)
+    implementation(libs.slf4j.nop)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test)
