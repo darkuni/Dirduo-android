@@ -48,7 +48,8 @@ class AppTest {
     private fun openFolder(pane: Int, folder: String) {
         val drive = storageRoots(app).keys.first()
         waitFor("drive in pane $pane") { shown(pane, drive) }
-        if (!shown(pane, folder)) inPane(pane, drive).performClick()
+        // Storage opens by itself; tapping it too early would close it again.
+        try { ui.waitUntil(5_000) { shown(pane, folder) } } catch (e: ComposeTimeoutException) { inPane(pane, drive).performClick() }
         waitFor("$folder in pane $pane") { shown(pane, folder) }
         inPane(pane, folder).performClick()
     }

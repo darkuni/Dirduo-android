@@ -52,7 +52,8 @@ class MainActivity : ComponentActivity() {
                         Screen.Vault -> VaultScreen(back)
                         Screen.Apps -> AppsScreen(browser, back)
                         Screen.Devices -> DevicesScreen(back)
-                        Screen.Servers -> ServersScreen(back)
+                        Screen.Servers -> ServersScreen({ stack.add(Screen.Terminal(it)) }, back)
+                        is Screen.Terminal -> TerminalScreen(s.server, back)
                         is Screen.Search -> SearchScreen(s.at, show, back)
                         is Screen.Sizes -> DiskMapScreen(s.at, back)
                         is Screen.Picture -> ImageScreen(s.row.root.fs, s.row.node, back)
@@ -135,6 +136,7 @@ private sealed interface Screen {
     data object Web : Screen
     data object Vault : Screen
     data object Apps : Screen
+    data class Terminal(val server: com.monroeworld.dirduo.net.Server) : Screen
     data class Search(val at: Row) : Screen
     data class Sizes(val at: Row) : Screen
     data class Picture(val row: Row) : Screen

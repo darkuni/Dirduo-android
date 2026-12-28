@@ -68,7 +68,7 @@ jobs:
         if: always()
         run: |
           d=$(mktemp -d); mkdir -p "$d/api${{ matrix.api }}"
-          cp out/shots/*.png out/tests.txt "$d/api${{ matrix.api }}/" 2>/dev/null || true
+          cp out/shots/*.png out/tests.txt out/summary.txt "$d/api${{ matrix.api }}/" 2>/dev/null || true
           cd "$d" && git init -q -b shots && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q --allow-empty -m "$GITHUB_SHA"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" shots:ci-shots-${{ matrix.api }}

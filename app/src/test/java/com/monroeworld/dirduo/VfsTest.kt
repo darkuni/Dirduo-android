@@ -29,3 +29,22 @@ class VfsTest {
         assertEquals(11L, fs.stat(joinPath(root, "b.txt"))!!.size)
     }
 }
+
+class RootTest {
+    /** The same commands through plain sh, with names picked to break careless quoting. */
+    @Test fun awkwardNamesThroughAShell() {
+        val dir = Files.createTempDirectory("root").toString()
+        val fs = RootFileSystem(listOf("sh", "-c"))
+        for (n in listOf("a b", "it's", "\$(touch hacked)", "`x`;rm -rf y", "-rf", "*", ".dot", "a|b")) {
+            val p = joinPath(dir, n)
+            fs.write(p).use { it.write("data:$n".toByteArray()) }
+            assertEquals("data:$n", fs.read(p).use { it.readBytes().decodeToString() })
+            assertEquals("ta:$n", fs.read(p, 2).use { it.readBytes().decodeToString() })
+            assertTrue(n, fs.list(dir).any { it.name == n && it.size == ("data:$n").length.toLong() })
+            fs.rename(p, "$p 2"); fs.delete("$p 2"); assertNull(fs.stat(p))
+        }
+        fs.mkdir("$dir/sub"); assertTrue(fs.stat("$dir/sub")!!.isDir); fs.delete("$dir/sub")
+        assertEquals(emptyList<Node>(), fs.list(dir))
+        try { fs.list("$dir/none"); fail() } catch (e: java.io.IOException) { }
+    }
+}

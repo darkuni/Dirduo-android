@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun ServersScreen(back: () -> Unit) {
+@Composable fun ServersScreen(onTerminal: (Server) -> Unit, back: () -> Unit) {
     val store = (LocalContext.current.applicationContext as App).servers
     val servers by store.servers.collectAsState()
     var editing by remember { mutableStateOf<Server?>(null) }
@@ -43,7 +43,8 @@ import kotlinx.coroutines.withContext
                 Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             servers.forEach { s ->
                 ListItem({ Text(s.title) }, Modifier.clickable { editing = s }, leadingContent = { Icon(Icons.Rounded.Dns, null) },
-                    supportingContent = { Text("${s.kind.title}, ${s.host}") })
+                    supportingContent = { Text("${s.kind.title}, ${s.host}") },
+                    trailingContent = if (s.kind == Kind.SFTP) ({ TextButton({ onTerminal(s) }) { Text("Terminal") } }) else null)
             }
         }
     }

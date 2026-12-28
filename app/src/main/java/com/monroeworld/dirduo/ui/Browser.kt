@@ -19,6 +19,7 @@ import com.monroeworld.dirduo.vault.VaultFileSystem
 import com.monroeworld.dirduo.vfs.FileSystem
 import com.monroeworld.dirduo.vfs.LocalFileSystem
 import com.monroeworld.dirduo.vfs.Node
+import com.monroeworld.dirduo.vfs.RootFileSystem
 import com.monroeworld.dirduo.vfs.isSafeName
 import com.monroeworld.dirduo.vfs.joinPath
 import com.monroeworld.dirduo.vfs.naturalOrder
@@ -31,7 +32,7 @@ import java.io.File
 import java.io.IOException
 
 /** A place the tree can start: a drive or a paired device. */
-enum class RootKind { DRIVE, DEVICE, SERVER, ARCHIVE, VAULT, FAVORITE }
+enum class RootKind { DRIVE, DEVICE, SERVER, ARCHIVE, VAULT, FAVORITE, ROOT }
 data class Root(val fs: FileSystem, val node: Node, val label: String, val kind: RootKind) {
     val id = if (kind == RootKind.FAVORITE) "fav:${node.path}|${fs.id}" else fs.id
     val remote get() = kind == RootKind.DEVICE || kind == RootKind.SERVER
@@ -136,6 +137,10 @@ class Browser(app: Application) : AndroidViewModel(app) {
     val source get() = panes[active]
     val dest get() = panes[1 - active]
     private val prefs = app.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
+    val rootPossible = RootFileSystem.available()
+    var rootOn by mutableStateOf(rootPossible && prefs.getBoolean("root", false))
+        private set
+
     private val remotes = HashMap<String, FileSystem>()
 
     init {
@@ -162,7 +167,7 @@ class Browser(app: Application) : AndroidViewModel(app) {
         val stars = favorites().filter { File(it).isDirectory }.map { Root(local, Node(it, true), it.substringAfterLast('/'), RootKind.FAVORITE) }
         val live = paired.map { it.peer.fingerprint } + servers.map { "server:" + it.copy(pin = null).hashCode() + it.id }
         (remotes.keys - live.toSet()).forEach { fp -> remotes.remove(fp)?.let { io { it.close() } } }
-        panes.forEach { it.setRoots(withVault + stars) }
+        panes.forEach { it.setRoots(withVault + stars + if (rootOn) listOf(Root(RootFileSystem(), Node("/", true), "Root", RootKind.ROOT)) else emptyList()) }
     }
 
     private fun favorites() = prefs.getStringSet("favorites", emptySet())!!.sortedBy { it.substringAfterLast('/').lowercase() }
@@ -172,6 +177,16 @@ class Browser(app: Application) : AndroidViewModel(app) {
         prefs.edit().putStringSet("favorites", if (on) now + paths else now - paths.toSet()).apply()
         reloadRoots()
         source.selected.clear()
+    }
+
+    fun useRoot(on: Boolean) {
+        viewModelScope.launch {
+            // Asking for a listing is what makes the root manager show its own prompt.
+            if (on) try { withContext(Dispatchers.IO) { RootFileSystem().list("/") } } catch (e: IOException) { message = e.message; return@launch }
+            rootOn = on
+            prefs.edit().putBoolean("root", on).apply()
+            reloadRoots()
+        }
     }
 
     fun compress() {
