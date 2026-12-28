@@ -32,13 +32,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.monroeworld.dirduo.App
+import com.monroeworld.dirduo.archive.ArchiveFileSystem
 import com.monroeworld.dirduo.jobs.RenameRule
 import com.monroeworld.dirduo.jobs.planRename
 import com.monroeworld.dirduo.vfs.Node
 
 private enum class Ask { NONE, DELETE, FOLDER, RENAME }
 
-@Composable fun MainScreen(b: Browser, onDevices: () -> Unit, onOpen: (Row) -> Unit) {
+@Composable fun MainScreen(b: Browser, onDevices: () -> Unit, onServers: () -> Unit, onOpen: (Row) -> Unit) {
     val app = LocalContext.current.applicationContext as App
     val snack = remember { SnackbarHostState() }
     var ask by remember { mutableStateOf(Ask.NONE) }
@@ -48,7 +49,7 @@ private enum class Ask { NONE, DELETE, FOLDER, RENAME }
         bottomBar = {
             Column {
                 JobStrip(app)
-                Actions(b, onDevices) { ask = it }
+                Actions(b, onDevices, onServers) { ask = it }
             }
         },
     ) { pad ->
@@ -87,6 +88,9 @@ private enum class Ask { NONE, DELETE, FOLDER, RENAME }
         Ask.NONE -> {}
     }
 }
+
+/** Only archives on this device open in place; an APK is something to install, not a folder. */
+val Row.isArchive get() = root.kind == RootKind.DRIVE && node.ext != "apk" && ArchiveFileSystem.kindOf(node.name) != null
 
 fun title(r: Row) = if (r.isRoot) r.root.label else r.node.name
 
@@ -129,7 +133,7 @@ fun title(r: Row) = if (r.isRoot) r.root.label else r.node.name
                             onClick = {
                                 b.active = i
                                 if (pane.selected.isNotEmpty() && !row.isRoot && !row.node.isDir) pane.mark(row)
-                                else if (row.node.isDir) pane.toggle(row) else onOpen(row)
+                                else if (row.node.isDir || row.isArchive) pane.toggle(row) else onOpen(row)
                             },
                         )
                         .heightIn(min = 48.dp).padding(start = 8.dp + 16.dp * minOf(row.depth, 8), end = 4.dp),
@@ -152,7 +156,7 @@ fun title(r: Row) = if (r.isRoot) r.root.label else r.node.name
 }
 
 @Composable private fun detail(row: Row): String? {
-    if (row.isRoot) return if (row.root.remote) "Paired device" else null
+    if (row.isRoot) return when (row.root.kind) { RootKind.DEVICE -> "Paired device"; RootKind.SERVER -> "Server"; else -> null }
     val c = LocalContext.current
     val day = if (row.node.modified > 0) DateUtils.formatDateTime(c, row.node.modified, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL or DateUtils.FORMAT_SHOW_YEAR) else null
     return listOfNotNull(if (row.node.isDir) null else Formatter.formatShortFileSize(c, row.node.size), day).joinToString("  ").ifEmpty { null }
@@ -164,7 +168,8 @@ val videoTypes = setOf("mp4", "mkv", "webm", "avi", "mov", "3gp", "ts", "m4v")
 val archiveTypes = setOf("zip", "7z", "rar", "tar", "gz", "tgz", "xz", "bz2", "jar", "cbz")
 
 private fun iconFor(row: Row, open: Boolean): ImageVector = when {
-    row.isRoot && row.root.remote -> Icons.Rounded.Devices
+    row.isRoot && row.root.kind == RootKind.DEVICE -> Icons.Rounded.Devices
+    row.isRoot && row.root.kind == RootKind.SERVER -> Icons.Rounded.Dns
     row.isRoot -> Icons.Rounded.SdStorage
     row.node.isDir -> if (open) Icons.Rounded.FolderOpen else Icons.Rounded.Folder
     row.node.ext in imageTypes -> Icons.Rounded.Image
@@ -181,7 +186,7 @@ private fun iconFor(row: Row, open: Boolean): ImageVector = when {
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
-@Composable private fun Actions(b: Browser, onDevices: () -> Unit, ask: (Ask) -> Unit) {
+@Composable private fun Actions(b: Browser, onDevices: () -> Unit, onServers: () -> Unit, ask: (Ask) -> Unit) {
     val some = b.source.selected.isNotEmpty()
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.navigationBarsPadding().fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 6.dp)) {
@@ -191,6 +196,7 @@ private fun iconFor(row: Row, open: Boolean): ImageVector = when {
             Action("Delete", Icons.Rounded.DeleteOutline, some) { ask(Ask.DELETE) }
             Action("Folder", Icons.Rounded.CreateNewFolder, b.source.here?.node?.isDir == true) { ask(Ask.FOLDER) }
             Action("Devices", Icons.Rounded.Devices, true, onDevices)
+            Action("Servers", Icons.Rounded.Dns, true, onServers)
             Action(if (b.single) "Two panes" else "One pane", if (b.single) Icons.Rounded.VerticalSplit else Icons.Rounded.CropSquare, true) { b.single = !b.single }
             Action(if (b.source.showHidden) "Hide dots" else "Show dots", Icons.Rounded.Visibility, true) { b.panes.forEach { it.showHidden = !it.showHidden } }
             Action("Refresh", Icons.Rounded.Refresh, true) { b.reloadRoots(); b.panes.forEach(PaneState::refresh) }

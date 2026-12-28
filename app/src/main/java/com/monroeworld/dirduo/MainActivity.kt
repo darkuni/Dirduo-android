@@ -37,10 +37,12 @@ class MainActivity : ComponentActivity() {
             DuoTheme {
                 Surface(Modifier.fillMaxSize()) {
                     var devices by remember { mutableStateOf(false) }
+                    var servers by remember { mutableStateOf(false) }
                     when {
                         !allowed -> Welcome(::request)
                         devices -> DevicesScreen { devices = false }
-                        else -> MainScreen(browser, { devices = true }, ::open)
+                        servers -> ServersScreen { servers = false }
+                        else -> MainScreen(browser, { devices = true }, { servers = true }, ::open)
                     }
                     CodeDialog(application as App)
                 }
@@ -71,7 +73,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun open(row: Row) {
-        if (row.root.remote) { browser.message = "Copy it to this device to open it"; return }
+        if (row.root.kind != RootKind.DRIVE) { browser.message = "Copy it to this device to open it"; return }
         try {
             val uri = FileProvider.getUriForFile(this, "$packageName.files", File(row.node.path))
             val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(row.node.ext) ?: "*/*"

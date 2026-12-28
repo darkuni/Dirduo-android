@@ -10,6 +10,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.monroeworld.dirduo.App
+import com.monroeworld.dirduo.archive.ArchiveFileSystem
+import com.monroeworld.dirduo.net.open
 import com.monroeworld.dirduo.jobs.RenamePlan
 import com.monroeworld.dirduo.jobs.applyRename
 import com.monroeworld.dirduo.storageRoots
@@ -24,10 +26,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 
 /** A place the tree can start: a drive or a paired device. */
-data class Root(val fs: FileSystem, val node: Node, val label: String, val remote: Boolean)
+enum class RootKind { DRIVE, DEVICE, SERVER, ARCHIVE }
+data class Root(val fs: FileSystem, val node: Node, val label: String, val kind: RootKind) {
+    val remote get() = kind == RootKind.DEVICE || kind == RootKind.SERVER
+}
 
 data class Row(val root: Root, val node: Node, val depth: Int, val isRoot: Boolean) {
     val key get() = root.fs.id + ":" + node.path
@@ -38,6 +44,8 @@ class PaneState(private val scope: CoroutineScope, private val say: (String) -> 
     val roots = mutableStateListOf<Root>()
     private val kids = mutableStateMapOf<String, List<Node>>()
     private val open = mutableStateMapOf<String, Boolean>()
+    /** Archives opened in place, by the key of the file they came from. */
+    private val inside = mutableStateMapOf<String, Root>()
     val busy = mutableStateMapOf<String, Boolean>()
     val selected = mutableStateMapOf<String, Row>()
     var showHidden by mutableStateOf(false)
@@ -51,7 +59,11 @@ class PaneState(private val scope: CoroutineScope, private val say: (String) -> 
         val out = ArrayList<Row>()
         fun add(r: Root, n: Node, depth: Int) {
             out += Row(r, n, depth, depth == 0)
-            if (open[key(r, n)] == true) kids[key(r, n)]?.forEach { if (showHidden || !it.hidden) add(r, it, depth + 1) }
+            val k = key(r, n)
+            if (open[k] != true) return
+            val box = inside[k]
+            val list = if (box != null) kids[key(box, box.node)] else kids[k]
+            list?.forEach { if (showHidden || !it.hidden) add(box ?: r, it, depth + 1) }
         }
         roots.forEach { add(it, it.node, 0) }
         return out
@@ -66,9 +78,23 @@ class PaneState(private val scope: CoroutineScope, private val say: (String) -> 
     }
 
     fun toggle(row: Row) {
-        here = row
-        if (open.remove(row.key) != null) return
+        if (row.node.isDir) here = row
+        if (open.remove(row.key) != null) { inside.remove(row.key)?.let { box -> selected.values.filter { it.root === box }.forEach { selected.remove(it.key) } }; return }
+        if (!row.node.isDir) return openArchive(row)
         load(row.root, row.node) { open[row.key] = true }
+    }
+
+    private fun openArchive(row: Row) {
+        busy[row.key] = true
+        scope.launch {
+            try {
+                val box = withContext(Dispatchers.IO) { ArchiveFileSystem(File(row.node.path)) }
+                val r = Root(box, Node("/", true), row.node.name, RootKind.ARCHIVE)
+                kids[key(r, r.node)] = box.list("/").sortedWith(naturalOrder)
+                inside[row.key] = r
+                open[row.key] = true
+            } catch (e: Exception) { say("Can't open ${row.node.name}: ${e.message ?: "it may be damaged"}") } finally { busy.remove(row.key) }
+        }
     }
 
     private fun load(r: Root, n: Node, then: () -> Unit = {}) {
@@ -84,7 +110,7 @@ class PaneState(private val scope: CoroutineScope, private val say: (String) -> 
 
     fun refresh() {
         roots.toList().forEach { r ->
-            open.keys.filter { it.startsWith(r.fs.id + ":") }.forEach { k ->
+            open.keys.filter { it.startsWith(r.fs.id + ":") && it !in inside && (it.removePrefix(r.fs.id + ":").trimEnd('/') + "/").startsWith(r.node.path.trimEnd('/') + "/") }.forEach { k ->
                 val path = k.removePrefix(r.fs.id + ":")
                 load(r, Node(path, true)) {
                     val now = kids[k].orEmpty().map { r.fs.id + ":" + it.path }.toSet()
@@ -111,6 +137,7 @@ class Browser(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch { duo.peers.paired.collect { reloadRoots() } }
+        viewModelScope.launch { duo.servers.servers.drop(1).collect { reloadRoots() } }
         viewModelScope.launch { duo.jobs.finished.drop(1).collect { panes.forEach(PaneState::refresh) } }
         if (duo.peers.sharingWanted) io { duo.peers.startSharing() }
     }
@@ -118,11 +145,17 @@ class Browser(app: Application) : AndroidViewModel(app) {
     fun reloadRoots() {
         val local = LocalFileSystem()
         val paired = duo.peers.paired.value
-        val list = storageRoots(duo).map { (n, f) -> Root(local, Node(f.path, true), n, false) } + paired.map { d ->
+        val servers = duo.servers.servers.value
+        val list = storageRoots(duo).map { (n, f) -> Root(local, Node(f.path, true), n, RootKind.DRIVE) } + paired.map { d ->
             val fs = remotes.getOrPut(d.peer.fingerprint) { duo.peers.fileSystem(d) }
-            Root(fs, Node("/", true), d.peer.name, true)
+            Root(fs, Node("/", true), d.peer.name, RootKind.DEVICE)
+        } + servers.map { s ->
+            // Edited settings make a new connection; a newly learned key doesn't.
+            val k = "server:" + s.copy(pin = null).hashCode() + s.id
+            Root(remotes.getOrPut(k) { s.open { pin -> duo.servers.pin(s.id, pin) } }, Node("/", true), s.title, RootKind.SERVER)
         }
-        (remotes.keys - paired.map { it.peer.fingerprint }.toSet()).forEach { fp -> remotes.remove(fp)?.let { io { it.close() } } }
+        val live = paired.map { it.peer.fingerprint } + servers.map { "server:" + it.copy(pin = null).hashCode() + it.id }
+        (remotes.keys - live.toSet()).forEach { fp -> remotes.remove(fp)?.let { io { it.close() } } }
         panes.forEach { it.setRoots(list) }
     }
 
@@ -141,7 +174,7 @@ class Browser(app: Application) : AndroidViewModel(app) {
     fun transfer(move: Boolean) {
         val to = dest.here ?: return
         val dir = if (to.node.isDir) to.node.path else return
-        if (to.root.remote && dir == "/") { message = "Open a storage on ${to.root.label} first"; return }
+        if (to.root.kind == RootKind.DEVICE && dir == "/") { message = "Open a storage on ${to.root.label} first"; return }
         picked().groupBy { it.root.fs }.forEach { (fs, rows) -> duo.jobs.copy(fs, rows.map { it.node }, to.root.fs, dir, move) }
         source.selected.clear()
     }

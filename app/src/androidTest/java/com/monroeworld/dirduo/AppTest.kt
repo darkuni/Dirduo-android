@@ -72,6 +72,26 @@ class AppTest {
         Thread.sleep(1500)
     }
 
+    @Test fun archiveOpensInPlace() {
+        java.util.zip.ZipOutputStream(File(from, "box.zip").outputStream()).use { z ->
+            z.putNextEntry(java.util.zip.ZipEntry("inner/readme.txt")); z.write("zipped".toByteArray())
+        }
+        openFolder(1, "AAA to")
+        openFolder(0, "AAA from")
+        waitFor("zip") { shown(0, "box.zip") }
+        inPane(0, "box.zip").performClick()
+        waitFor("folder inside zip") { shown(0, "inner") }
+        inPane(0, "inner").performClick()
+        waitFor("file inside zip") { shown(0, "readme.txt") }
+        ui.onNode(hasContentDescription("Select readme.txt") and hasAnyAncestor(hasTestTag("pane0"))).performClick()
+        shot("7-archive")
+        ui.onNodeWithText("Copy").performClick()
+        waitFor("extracted file") { File(to, "readme.txt").exists() }
+        ui.onNodeWithText("Servers").performScrollTo().performClick()
+        ui.onNodeWithText("Add server").performClick()
+        shot("8-server-form")
+    }
+
     /** Real AndroidKeyStore keys and real TLS; one emulator plays both devices. */
     @Test fun pairAndBrowseWithHardwareKeys() {
         val id = app.peers.identity
