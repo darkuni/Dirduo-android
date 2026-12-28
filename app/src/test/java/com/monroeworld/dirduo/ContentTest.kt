@@ -21,5 +21,10 @@ class ContentTest {
         assertEquals(listOf("IMG_1.JPG"), hits); assertTrue(nameMatcher("a.c")("xa.cy")); assertFalse(nameMatcher("a.?")("abc"))
         val m = measureFolder(fs, dir.path) { false }; assertEquals("x", m[0].node.name); assertEquals(900L, m[0].bytes)
     }
-    @Test fun hex() = assertEquals("00000010  41 00 7F                 A..", hexLine(16, byteArrayOf(65, 0, 127), 0, 3))
+    @Test fun hexLinesUpWhenTheLastRowIsShort() {
+        val full = hexLine(0, ByteArray(8) { 65 }, 0, 8); val short = hexLine(16, byteArrayOf(65, 0, 127), 0, 3)
+        assertEquals("00000000  41 41 41 41  41 41 41 41  AAAAAAAA", full)
+        assertTrue(short, short.startsWith("00000010  41 00 7F ") && short.endsWith("A.."))
+        assertEquals(full.indexOf("AAAA"), short.indexOf("A.."))
+    }
 }
