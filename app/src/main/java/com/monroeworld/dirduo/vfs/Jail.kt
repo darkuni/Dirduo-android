@@ -13,7 +13,7 @@ class Jail(private val roots: () -> Map<String, File>) {
         val root = roots()[parts[0]]?.canonicalFile ?: throw IOException("No such storage")
         val f = parts.drop(1).fold(root) { d, n -> File(d, n) }
         val real = f.canonicalPath
-        if (real != root.path && !real.startsWith(root.path.trimEnd('/') + "/")) throw IOException("Outside shared storage")
+        if (real != root.path && !real.startsWith(root.path.trimEnd(File.separatorChar) + File.separator)) throw IOException("Outside shared storage")
         return f
     }
 
