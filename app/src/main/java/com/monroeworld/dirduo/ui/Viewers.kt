@@ -244,6 +244,8 @@ private class Table(val name: String, val columns: List<String>, val rows: List<
     LaunchedEffect(Unit) {
         val near = withContext(Dispatchers.IO) { runCatching { fs.list(parentPath(n.path)).sortedWith(naturalOrder) }.getOrDefault(listOf(n)) }
         val queue = if (audio) near.filter { it.ext in audioTypes }.ifEmpty { listOf(n) } else listOf(n)
+        // The player only accepts calls from the thread that made it.
+        withContext(Dispatchers.Main.immediate) {
         player.setMediaItems(queue.map { m ->
             val stem = m.name.substringBeforeLast('.')
             val subs = if (audio) emptyList() else near.filter { it.ext in setOf("srt", "vtt", "ass", "ssa") && it.name.startsWith(stem) }.map { s ->
@@ -254,6 +256,7 @@ private class Table(val name: String, val columns: List<String>, val rows: List<
             MediaItem.Builder().setMediaId(m.name).setUri(mediaUri(m.path)).setSubtitleConfigurations(subs).build()
         }, queue.indexOfFirst { it.path == n.path }.coerceAtLeast(0), 0)
         player.prepare(); player.play()
+        }
     }
     DisposableEffect(Unit) { onDispose { player.release() } }
     Page(title, back) { pad ->
