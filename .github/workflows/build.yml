@@ -17,14 +17,17 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
+      - name: Start real servers to test against
+        run: bash scripts/test-servers.sh
       - name: Unit tests and APK
         shell: bash
+        env: { DIRDUO_SERVERS: '1' }
         run: |
           set +e
           ./gradlew --no-daemon testDebugUnitTest assembleDebug 2>&1 | tee build.log
           status=${PIPESTATUS[0]}
           if [ $status -ne 0 ]; then
-            { grep -E "^e: |error:" build.log | head -30; grep -A8 "What went wrong" build.log | head -24; grep -B1 -A6 -E "Test.* FAILED$" build.log | head -30; } | while IFS= read -r l; do echo "::error::$l"; done
+            { python3 scripts/failures.py; grep -E "^e: |error:" build.log | head -30; grep -A8 "What went wrong" build.log | head -24; grep -B1 -A6 -E "Test.* FAILED$" build.log | head -30; } | while IFS= read -r l; do echo "::error::$l"; done
           fi
           exit $status
       - uses: actions/upload-artifact@v4
