@@ -147,6 +147,12 @@ func (f *files) Getattr(p string, s *fuse.Stat_t, fh uint64) int {
 	return code(err)
 }
 
+// Getpath tells Windows the true spelling, which it shows in window titles and address bars.
+func (f *files) Getpath(p string, _ uint64) (int, string) {
+	s, err := f.d.Spelling(p)
+	return code(err), s
+}
+
 func (f *files) Readdir(p string, put func(string, *fuse.Stat_t, int64) bool, _ int64, _ uint64) int {
 	l, err := f.d.ReadDir(p)
 	if err != nil {

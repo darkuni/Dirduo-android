@@ -465,6 +465,22 @@ func (n *node) keep(why error) {
 	n.d.Lost(n.path, kept, why)
 }
 
+// Spelling returns p with the upper and lower case the device uses, whatever way a program typed it.
+func (d *Drive) Spelling(p string) (string, error) {
+	out := "/"
+	for _, part := range strings.Split(strings.Trim(p, "/"), "/") {
+		if part == "" {
+			continue
+		}
+		e, err := d.Stat(join(out, part))
+		if err != nil {
+			return "", err
+		}
+		out = join(out, e.Name)
+	}
+	return out, nil
+}
+
 // Busy says whether any program has a file open here.
 func (d *Drive) Busy() bool { d.mu.Lock(); defer d.mu.Unlock(); return len(d.nodes) > 0 }
 

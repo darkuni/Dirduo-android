@@ -251,6 +251,18 @@ func TestSaveOverOldFile(t *testing.T) {
 	same(t, "moved/in", []byte("12"))
 }
 
+func TestSpelling(t *testing.T) {
+	d := fresh(t)
+	os.MkdirAll(disk("Camera Roll"), 0o755)
+	os.WriteFile(disk("Camera Roll/Été.JPG"), nil, 0o644)
+	if s, err := d.Spelling("/INTERNAL STORAGE/camera roll/ÉTÉ.jpg"); err != nil || s != top+"/Camera Roll/Été.JPG" {
+		t.Fatal(s, err)
+	}
+	if s, _ := d.Spelling("/"); s != "/" {
+		t.Fatal(s)
+	}
+}
+
 func TestDeletes(t *testing.T) {
 	d := fresh(t)
 	ok(t, d.Mkdir(top+"/a"))
@@ -335,5 +347,20 @@ func TestSpaceAndJumpingAround(t *testing.T) {
 		if want := data[o:min(o+n, len(data))]; !bytes.Equal(b[:k], want) {
 			t.Fatal("wrong bytes at", o, n, k)
 		}
+	}
+}
+
+func TestPatchABigFile(t *testing.T) {
+	d := fresh(t)
+	data := noise(80 << 20)
+	os.WriteFile(disk("big"), data, 0o644)
+	for i, off := range []int{50 << 20, 100, 79 << 20} {
+		f, err := d.Open(top + "/big")
+		ok(t, err)
+		_, err = f.WriteAt([]byte{1, 2, 3, byte(i)}, int64(off))
+		ok(t, err)
+		ok(t, f.Close())
+		copy(data[off:], []byte{1, 2, 3, byte(i)})
+		same(t, "big", data)
 	}
 }

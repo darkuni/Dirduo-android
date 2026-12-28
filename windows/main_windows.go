@@ -27,6 +27,7 @@ var (
 	showWindow    = user32.NewProc("ShowWindow")
 	window        atomic.Uintptr
 	opening       atomic.Bool
+	telling       atomic.Bool
 )
 
 func fatal(text string) {
@@ -38,8 +39,12 @@ func fatal(text string) {
 
 // notify is a message box on its own thread: losing track of a file matters too much for a toast that fades.
 func notify(title, text string) {
+	if !telling.CompareAndSwap(false, true) {
+		return // one box at a time; the window keeps the count
+	}
 	go func() {
 		t, _ := windows.UTF16PtrFromString(text)
+		defer telling.Store(false)
 		c, _ := windows.UTF16PtrFromString("DirDuo Drive: " + title)
 		windows.MessageBox(0, t, c, windows.MB_ICONWARNING|windows.MB_SETFOREGROUND)
 	}()

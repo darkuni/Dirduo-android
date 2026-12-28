@@ -398,9 +398,9 @@ func (n *node) commit() error {
 		if err = u.Commit(); err == nil {
 			break
 		}
-		if isRefusal(err) {
+		if errors.Is(explain(err), ErrDenied) {
 			return err
-		}
+		} // any other "no" can pass, such as another app holding the old file for a moment
 	}
 	if err != nil {
 		return err
