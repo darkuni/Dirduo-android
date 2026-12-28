@@ -1,1 +1,10 @@
-<resources><string name="app_name">DirDuo</string></resources>
+<resources>
+    <string name="app_name">DirDuo</string>
+    <string name="channel_work">Transfers and sharing</string>
+    <string name="working">Working…</string>
+    <string name="sharing_on">Available to your paired devices</string>
+    <plurals name="jobs_running">
+        <item quantity="one">%d transfer running</item>
+        <item quantity="other">%d transfers running</item>
+    </plurals>
+</resources>

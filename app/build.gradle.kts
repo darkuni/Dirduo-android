@@ -27,5 +27,6 @@ dependencies {
     implementation(libs.compose.icons)
     implementation(libs.activity.compose)
     implementation(libs.coroutines)
+    implementation(libs.lifecycle.viewmodel.compose)
     testImplementation(libs.junit)
 }
