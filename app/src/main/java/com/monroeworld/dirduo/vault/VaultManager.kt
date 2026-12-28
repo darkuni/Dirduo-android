@@ -72,7 +72,7 @@ class VaultManager(private val context: Context) {
         BiometricPrompt.Builder(activity).setTitle(title).setNegativeButton("Cancel", activity.mainExecutor) { _, _ -> done(null) }.build()
             .authenticate(BiometricPrompt.CryptoObject(cipher), CancellationSignal(), activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) =
-                    try { use(r.cryptoObject.cipher); done(null) } catch (e: Exception) { done("That didn't work. Use the password.") }
+                    try { use(r.cryptoObject!!.cipher!!); done(null) } catch (e: Exception) { done("That didn't work. Use the password.") }
                 override fun onAuthenticationError(code: Int, m: CharSequence) = done(m.toString())
             })
     }
