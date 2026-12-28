@@ -45,8 +45,10 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-      - name: Let the emulator use hardware acceleration
+      - name: Free disk space and let the emulator use hardware acceleration
         run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h / | tail -1
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
@@ -58,10 +60,10 @@ jobs:
           target: google_apis
           profile: pixel_5
           disable-animations: true
-          cores: 4
-          ram-size: 4096M
-          disk-size: 6G
-          emulator-boot-timeout: 900
+          cores: 2
+          ram-size: 3072M
+          disk-size: 2048M
+          emulator-boot-timeout: 300
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: bash scripts/device-test.sh
       - name: Publish screenshots to the ci-shots branch
@@ -75,3 +77,21 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "device-${{ matrix.api }}", path: out/ }
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: [build, device]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: dirduo-debug-apk, path: apk }
+      - name: Post the APK as the current test build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f=$(find apk -name '*.apk' | head -1); mv "$f" DirDuo-test.apk
+          gh release delete test-build --yes --cleanup-tag 2>/dev/null || true
+          gh release create test-build DirDuo-test.apk --prerelease --target "$GITHUB_SHA" --title "DirDuo test build" \
+            --notes "Built from ${GITHUB_SHA:0:7}. Signed with a throwaway test key, so uninstall the previous test build before installing this one."

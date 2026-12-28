@@ -11,6 +11,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.monroeworld.dirduo.App
 import com.monroeworld.dirduo.archive.ArchiveFileSystem
+import com.monroeworld.dirduo.net.DlnaFileSystem
+import com.monroeworld.dirduo.net.findMediaServers
 import com.monroeworld.dirduo.net.open
 import com.monroeworld.dirduo.jobs.RenamePlan
 import com.monroeworld.dirduo.jobs.applyRename
@@ -32,7 +34,7 @@ import java.io.File
 import java.io.IOException
 
 /** A place the tree can start: a drive or a paired device. */
-enum class RootKind { DRIVE, DEVICE, SERVER, ARCHIVE, VAULT, FAVORITE, ROOT }
+enum class RootKind { DRIVE, DEVICE, SERVER, ARCHIVE, VAULT, FAVORITE, ROOT, MEDIA }
 data class Root(val fs: FileSystem, val node: Node, val label: String, val kind: RootKind) {
     val id = if (kind == RootKind.FAVORITE) "fav:${node.path}|${fs.id}" else fs.id
     val remote get() = kind == RootKind.DEVICE || kind == RootKind.SERVER
@@ -141,6 +143,7 @@ class Browser(app: Application) : AndroidViewModel(app) {
     var rootOn by mutableStateOf(rootPossible && prefs.getBoolean("root", false))
         private set
 
+    private var media = listOf<Root>()
     private val remotes = HashMap<String, FileSystem>()
 
     init {
@@ -167,7 +170,7 @@ class Browser(app: Application) : AndroidViewModel(app) {
         val stars = favorites().filter { File(it).isDirectory }.map { Root(local, Node(it, true), it.substringAfterLast('/'), RootKind.FAVORITE) }
         val live = paired.map { it.peer.fingerprint } + servers.map { "server:" + it.copy(pin = null).hashCode() + it.id }
         (remotes.keys - live.toSet()).forEach { fp -> remotes.remove(fp)?.let { io { it.close() } } }
-        panes.forEach { it.setRoots(withVault + stars + if (rootOn) listOf(Root(RootFileSystem(), Node("/", true), "Root", RootKind.ROOT)) else emptyList()) }
+        panes.forEach { it.setRoots(withVault + media + stars + if (rootOn) listOf(Root(RootFileSystem(), Node("/", true), "Root", RootKind.ROOT)) else emptyList()) }
     }
 
     private fun favorites() = prefs.getStringSet("favorites", emptySet())!!.sortedBy { it.substringAfterLast('/').lowercase() }
@@ -186,6 +189,25 @@ class Browser(app: Application) : AndroidViewModel(app) {
             rootOn = on
             prefs.edit().putBoolean("root", on).apply()
             reloadRoots()
+        }
+    }
+
+    var lookingForMedia by mutableStateOf(false)
+        private set
+
+    fun findMedia() {
+        if (lookingForMedia) return
+        lookingForMedia = true
+        viewModelScope.launch {
+            // Android drops multicast replies unless an app says it's listening.
+            val lock = duo.getSystemService(android.net.wifi.WifiManager::class.java).createMulticastLock("dirduo-dlna")
+            try {
+                lock.acquire()
+                val found = withContext(Dispatchers.IO) { findMediaServers() }
+                media = found.map { Root(DlnaFileSystem(it), Node("/", true), it.name, RootKind.MEDIA) }
+                message = if (found.isEmpty()) "No media servers answered on this network" else "Found ${found.size}: ${found.joinToString { it.name }}"
+                reloadRoots()
+            } catch (e: IOException) { message = "Can't search this network: ${e.message}" } finally { if (lock.isHeld) lock.release(); lookingForMedia = false }
         }
     }
 

@@ -177,7 +177,7 @@ fun title(r: Row) = if (r.isRoot) r.root.label else r.node.name
         val (free, all) = remember(row.key) { runCatching { android.os.StatFs(row.node.path).let { it.availableBytes to it.totalBytes } }.getOrDefault(0L to 0L) }
         return if (all > 0) "${Formatter.formatShortFileSize(c, free)} free of ${Formatter.formatShortFileSize(c, all)}" else null
     }
-    if (row.isRoot) return when (row.root.kind) { RootKind.DEVICE -> "Paired device"; RootKind.SERVER -> "Server"; RootKind.VAULT -> "Unlocked"; RootKind.ROOT -> "The whole system. Changes here can break the device"; RootKind.FAVORITE -> row.node.path.substringBeforeLast('/'); else -> null }
+    if (row.isRoot) return when (row.root.kind) { RootKind.DEVICE -> "Paired device"; RootKind.SERVER -> "Server"; RootKind.VAULT -> "Unlocked"; RootKind.MEDIA -> "Media server, read-only"; RootKind.ROOT -> "The whole system. Changes here can break the device"; RootKind.FAVORITE -> row.node.path.substringBeforeLast('/'); else -> null }
     val c = LocalContext.current
     val day = if (row.node.modified > 0) DateUtils.formatDateTime(c, row.node.modified, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL or DateUtils.FORMAT_SHOW_YEAR) else null
     return listOfNotNull(if (row.node.isDir) null else Formatter.formatShortFileSize(c, row.node.size), day).joinToString("  ").ifEmpty { null }
@@ -193,6 +193,7 @@ private fun iconFor(row: Row, open: Boolean): ImageVector = when {
     row.isRoot && row.root.kind == RootKind.SERVER -> Icons.Rounded.Dns
     row.isRoot && row.root.kind == RootKind.VAULT -> Icons.Rounded.LockOpen
     row.isRoot && row.root.kind == RootKind.FAVORITE -> Icons.Rounded.Star
+    row.isRoot && row.root.kind == RootKind.MEDIA -> Icons.Rounded.Dns
     row.isRoot -> Icons.Rounded.SdStorage
     row.node.isDir -> if (open) Icons.Rounded.FolderOpen else Icons.Rounded.Folder
     row.node.ext in imageTypes -> Icons.Rounded.Image
@@ -242,6 +243,7 @@ private fun iconFor(row: Row, open: Boolean): ImageVector = when {
                     } else {
                         val at = b.source.here
                         item("What's using space", at != null) { go.sizes(at!!) }
+                        item("Find media servers (DLNA)", !b.lookingForMedia) { b.findMedia() }
                         item("Browser access", f = go.web)
                         item("Vault", f = go.vault)
                         item("Apps", f = go.apps)
