@@ -127,6 +127,11 @@ class PaneState(private val scope: CoroutineScope, private val say: (String) -> 
         }
     }
 
+    /** Folders on this device that are open right now, for watching. */
+    val openLocal: Set<String> get() = roots.filter { it.fs is LocalFileSystem }.flatMap { r ->
+        open.keys.filter { it.startsWith(r.id + ":") && it !in inside }.map { it.removePrefix(r.id + ":") }
+    }.toSet()
+
     fun mark(row: Row) { if (selected.remove(row.key) == null && !row.isRoot) selected[row.key] = row }
 }
 
@@ -144,15 +149,41 @@ class Browser(app: Application) : AndroidViewModel(app) {
         private set
 
     private var media = listOf<Root>()
+    private val watchers = HashMap<String, android.os.FileObserver>()
+    private var pending: kotlinx.coroutines.Job? = null
     private val remotes = HashMap<String, FileSystem>()
 
     init {
+        viewModelScope.launch { androidx.compose.runtime.snapshotFlow { panes.flatMap { it.openLocal }.toSet() }.collect(::watch) }
         viewModelScope.launch { duo.peers.paired.collect { reloadRoots() } }
         viewModelScope.launch { duo.servers.servers.drop(1).collect { reloadRoots() } }
         viewModelScope.launch { duo.vault.open.drop(1).collect { reloadRoots() } }
         viewModelScope.launch { duo.jobs.finished.drop(1).collect { panes.forEach(PaneState::refresh) } }
         if (duo.peers.sharingWanted) io { duo.peers.startSharing() }
     }
+
+
+    /** Re-reads open folders shortly after another app changes one. Bursts, like a long copy, count as one change. */
+    private fun watch(paths: Set<String>) {
+        (watchers.keys - paths).toList().forEach { watchers.remove(it)?.stopWatching() }
+        (paths - watchers.keys).take(200 - watchers.size.coerceAtMost(200)).forEach { p ->
+            val mask = android.os.FileObserver.CREATE or android.os.FileObserver.DELETE or android.os.FileObserver.MOVED_FROM or
+                android.os.FileObserver.MOVED_TO or android.os.FileObserver.CLOSE_WRITE
+            @Suppress("DEPRECATION")
+            watchers[p] = object : android.os.FileObserver(p, mask) {
+                override fun onEvent(event: Int, name: String?) {
+                    if (name == null || name.endsWith(".ddpart")) return
+                    viewModelScope.launch {
+                        if (pending?.isActive == true) return@launch
+                        pending = launch { kotlinx.coroutines.delay(700); panes.forEach(PaneState::refresh) }
+                    }
+                }
+            }.also { it.startWatching() }
+        }
+    }
+
+    /** Coming back from another app: drives and files may both have changed. */
+    fun lookAgain() { reloadRoots(); panes.forEach(PaneState::refresh) }
 
     fun reloadRoots() {
         val local = LocalFileSystem()
@@ -281,5 +312,5 @@ class Browser(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    override fun onCleared() { remotes.values.toList().forEach { fs -> kotlin.concurrent.thread { fs.close() } } }
+    override fun onCleared() { watchers.values.forEach { it.stopWatching() }; remotes.values.toList().forEach { fs -> kotlin.concurrent.thread { fs.close() } } }
 }

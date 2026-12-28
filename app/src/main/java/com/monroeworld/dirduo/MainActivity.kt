@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
         val was = allowed
         allowed = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
         else checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        if (allowed && was) browser.lookAgain()
         if (allowed && !was) {
             browser.reloadRoots()
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
