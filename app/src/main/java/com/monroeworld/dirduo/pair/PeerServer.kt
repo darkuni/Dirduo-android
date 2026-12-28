@@ -1,7 +1,6 @@
 package com.monroeworld.dirduo.pair
 
-import com.monroeworld.dirduo.vfs.Node
-import com.monroeworld.dirduo.vfs.isSafeName
+import com.monroeworld.dirduo.vfs.Jail
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.Closeable
@@ -92,20 +91,9 @@ class PeerServer(private val identity: Identity, private val policy: PeerPolicy,
         } finally { pairing.release() }
     }
 
-    /** Null means the list of roots itself. Anything that leaves its root, symlinks included, is refused. */
-    private fun resolve(path: String): File? {
-        val parts = path.split('/').filter { it.isNotEmpty() }
-        if (parts.isEmpty()) return null
-        if (!parts.all(::isSafeName)) throw IOException("Bad path")
-        val root = policy.roots()[parts[0]]?.canonicalFile ?: throw IOException("No such storage")
-        val f = parts.drop(1).fold(root) { d, n -> File(d, n) }
-        val real = f.canonicalPath
-        if (real != root.path && !real.startsWith(root.path.trimEnd('/') + "/")) throw IOException("Outside shared storage")
-        return f
-    }
-
-    private fun item(path: String) =
-        resolve(path)?.takeIf { path.trim('/').contains('/') } ?: throw IOException("Can't change this folder")
+    private val jail = Jail(policy::roots)
+    private fun resolve(path: String) = jail.resolve(path)
+    private fun item(path: String) = jail.item(path)
 
     private fun DataOutputStream.node(name: String, f: File) {
         val dir = f.isDirectory

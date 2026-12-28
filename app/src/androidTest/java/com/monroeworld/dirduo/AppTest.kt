@@ -37,7 +37,7 @@ class AppTest {
     private fun shot(name: String) {
         ui.waitForIdle()
         val b = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
-        val dir = File(ui.activity.getExternalFilesDir(null), "shots").apply { mkdirs() }
+        val dir = File(sd, "dirduo-shots").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
     private fun inPane(i: Int, text: String) = ui.onNode(hasText(text) and hasAnyAncestor(hasTestTag("pane$i")))
@@ -88,7 +88,7 @@ class AppTest {
         ui.onNodeWithText("Copy").performClick()
         waitFor("extracted file") { File(to, "readme.txt").exists() }
         ui.onNodeWithText("Servers").performScrollTo().performClick()
-        ui.onNodeWithText("Add server").performClick()
+        ui.onNodeWithText("Add server", useUnmergedTree = true).performClick()
         shot("8-server-form")
     }
 

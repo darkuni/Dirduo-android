@@ -9,7 +9,7 @@ adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow || true
 adb logcat -c
 adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | tee out/tests.txt
-adb pull /sdcard/Android/data/$P/files/shots out/ || true
+adb pull /sdcard/dirduo-shots out/shots || true
 adb logcat -d > out/logcat.txt
 if ! grep -q "^OK (" out/tests.txt; then
   grep -vE "^\s+at (org.junit|androidx.test|java.lang.reflect|android.app)" out/tests.txt | head -50 | while IFS= read -r l; do [ -n "$l" ] && echo "::error::$l"; done
