@@ -275,6 +275,7 @@ type viewDevice struct {
 	Mounted, Busy, Auto, Around bool
 }
 type view struct {
+	Version                  string
 	WinFsp, Startup, Pairing bool
 	Paired                   []viewDevice
 	Nearby                   []peer.Found
@@ -286,7 +287,7 @@ type view struct {
 func (m *Manager) State() view {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	v := view{WinFsp: drive.HaveWinFsp(), Startup: startsWithWindows(), Pairing: m.pairing, Letters: letters(), Note: m.note, Unsent: m.lost, Paired: []viewDevice{}, Nearby: []peer.Found{}}
+	v := view{Version: version, WinFsp: drive.HaveWinFsp(), Startup: startsWithWindows(), Pairing: m.pairing, Letters: letters(), Note: m.note, Unsent: m.lost, Paired: []viewDevice{}, Nearby: []peer.Found{}}
 	for _, d := range m.cfg.Devices {
 		l := m.live[d.Fingerprint]
 		_, around := m.found[d.Fingerprint]
@@ -465,6 +466,21 @@ func (m *Manager) InstallWinFsp() {
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	if c.Start() != nil {
 		exec.Command("explorer.exe", "https://winfsp.dev/rel/").Start()
+	}
+}
+
+// OpenPage opens one of three fixed places, never an address that came from somewhere else.
+func (m *Manager) OpenPage(which string) {
+	switch which {
+	case "dirduo":
+		exec.Command("explorer.exe", "https://github.com/darkuni/dirduo-android").Start()
+	case "winfsp":
+		exec.Command("explorer.exe", "https://github.com/winfsp/winfsp").Start()
+	case "licenses":
+		p := filepath.Join(dataDir(), "licenses.txt")
+		if os.WriteFile(p, []byte(strings.ReplaceAll(licenses, "\n", "\r\n")), 0o600) == nil {
+			exec.Command("notepad.exe", p).Start()
+		}
 	}
 }
 

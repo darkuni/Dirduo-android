@@ -252,6 +252,7 @@ private fun iconFor(row: Row, open: Boolean): ImageVector = when {
                         item(if (b.single) "Two panes" else "One pane") { b.single = !b.single }
                         item(if (b.source.showHidden) "Hide hidden files" else "Show hidden files") { val to = !b.source.showHidden; b.panes.forEach { it.showHidden = to } }
                         if (b.rootPossible) item(if (b.rootOn) "Stop using root" else "Use root") { b.useRoot(!b.rootOn) }
+                        item("About DirDuo", f = go.about)
                         item("Refresh") { b.reloadRoots(); b.panes.forEach(PaneState::refresh) }
                     }
                 }
@@ -261,7 +262,7 @@ private fun iconFor(row: Row, open: Boolean): ImageVector = when {
 }
 
 class Go(val devices: () -> Unit, val servers: () -> Unit, val search: (Row) -> Unit, val sizes: (Row) -> Unit, val web: () -> Unit, val vault: () -> Unit,
-    val apps: () -> Unit, val hex: (Row) -> Unit, val share: (List<Row>) -> Unit, val openWith: (Row) -> Unit, val open: (Row) -> Unit)
+    val apps: () -> Unit, val hex: (Row) -> Unit, val share: (List<Row>) -> Unit, val openWith: (Row) -> Unit, val open: (Row) -> Unit, val about: () -> Unit)
 
 @Composable private fun RowScope.Action(label: String, icon: ImageVector, enabled: Boolean = true, onClick: () -> Unit) {
     TextButton(onClick, Modifier.weight(1f), enabled = enabled, contentPadding = PaddingValues(vertical = 6.dp)) {

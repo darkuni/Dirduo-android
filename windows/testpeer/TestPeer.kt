@@ -11,7 +11,7 @@ fun main(a: Array<String>) {
     val control = File(a[3])
     val paired = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     val s = PeerServer(Identity(ks, "me", "secret".toCharArray()), object : PeerPolicy {
-        override val deviceName = "Test phone \uD83D\uDCF1"
+        override val deviceName = System.getenv("DIRDUO_PEER_NAME") ?: "Test phone \uD83D\uDCF1"
         override fun roots() = mapOf("Internal storage" to File(a[0]))
         override fun access(fingerprint: String) = if (fingerprint !in paired) null else when (control.readText().trim()) { "FULL" -> Access.FULL; "READ" -> Access.READ; else -> null }
         override val pairingOpen = true

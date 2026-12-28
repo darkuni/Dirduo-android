@@ -14,6 +14,11 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+const version = "0.1.0-beta.1"
+
+//go:embed licenses.txt
+var licenses string
+
 //go:embed ui.html
 var page string
 
@@ -81,6 +86,7 @@ func openWindow(m *Manager) {
 		w.Bind("openUnsent", m.OpenUnsent)
 		w.Bind("installWinFsp", m.InstallWinFsp)
 		w.Bind("setStartup", m.SetStartup)
+		w.Bind("openPage", m.OpenPage)
 		w.SetHtml(page)
 		window.Store(uintptr(w.Window()))
 		w.Run()

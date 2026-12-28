@@ -94,6 +94,15 @@ class AppTest {
         shot("8-server-form")
     }
 
+    @Test fun aboutShowsLicenses() {
+        ui.onNodeWithText("More").performClick(); ui.onNodeWithText("About DirDuo").performClick()
+        ui.onNodeWithText("Open-source licenses").performClick()
+        waitFor("licenses") { ui.onAllNodesWithText("jcifs-ng", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithText("Devices").assertExists()
+    }
+
     @Test fun vaultAndBrowserAccess() {
         app.vault.dir.deleteRecursively()
         ui.onNodeWithText("More").performClick(); shot("9-more"); ui.onNodeWithText("Vault").performClick()

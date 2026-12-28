@@ -15,6 +15,7 @@ function Shot($name) {
     $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height
     [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD/shots/$name.png")
 }
+$env:DIRDUO_PEER_NAME = 'Living room tablet'
 $bash = 'C:/Program Files/Git/bin/bash.exe'
 Start-Process $bash -ArgumentList 'testpeer/run.sh', $w.Replace('\', '/'), '8687' -RedirectStandardOutput "$w/peer.log" -RedirectStandardError "$w/peer.err" -WindowStyle Hidden
 if (-not (Until 180 { (Test-Path "$w/peer.log") -and (Select-String -Quiet READY "$w/peer.log") })) { Get-Content "$w/peer.err"; throw 'test phone never started' }
@@ -59,6 +60,10 @@ Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force; Start-
 Check 'lets go when the device leaves' { Set-Content "$w/control" 'NONE'; Until 90 { -not (Test-Path 'M:\') } }
 Start-Sleep 2; Shot 'away'
 Check 'comes back by itself' { Set-Content "$w/control" 'FULL'; Until 60 { Test-Path "$m/doc.txt" } }
+# a drive worth photographing for the README
+Get-ChildItem $p | Remove-Item -Recurse -Force; foreach ($d in 'Camera', 'Documents', 'Movies', 'Music', 'Screenshots') { New-Item -ItemType Directory "$p/$d" | Out-Null }; Set-Content "$p/Shopping list.txt" ('milk ' * 90); [IO.File]::WriteAllBytes("$p/Road trip.mp4", (New-Object byte[] 9MB))
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+Start-Process explorer.exe $m; Start-Sleep 6; Shot 'readme-explorer'
 Start-Process ./DirDuoDrive.exe; Start-Sleep 3
 Check 'a second start only shows the first' { @(Get-Process DirDuoDrive).Count -eq 1 }
 Shot 'mounted'

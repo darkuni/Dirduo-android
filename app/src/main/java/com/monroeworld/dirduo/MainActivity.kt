@@ -47,7 +47,9 @@ class MainActivity : ComponentActivity() {
                     if (!allowed) Welcome(::request)
                     else when (val s = stack.lastOrNull()) {
                         null -> MainScreen(browser, Go({ stack.add(Screen.Devices) }, { stack.add(Screen.Servers) }, { stack.add(Screen.Search(it)) }, { stack.add(Screen.Sizes(it)) },
-                            { stack.add(Screen.Web) }, { stack.add(Screen.Vault) }, { stack.add(Screen.Apps) }, { stack.add(Screen.Hex(it)) }, ::share, ::hand, show))
+                            { stack.add(Screen.Web) }, { stack.add(Screen.Vault) }, { stack.add(Screen.Apps) }, { stack.add(Screen.Hex(it)) }, ::share, ::hand, show, { stack.add(Screen.About) }))
+                        Screen.About -> AboutScreen({ stack.add(Screen.Licenses) }, back)
+                        Screen.Licenses -> LicensesScreen(back)
                         Screen.Web -> WebScreen(back)
                         Screen.Vault -> VaultScreen(back)
                         Screen.Apps -> AppsScreen(browser, back)
@@ -135,6 +137,8 @@ private sealed interface Screen {
     data object Devices : Screen
     data object Servers : Screen
     data object Web : Screen
+    data object About : Screen
+    data object Licenses : Screen
     data object Vault : Screen
     data object Apps : Screen
     data class Terminal(val server: com.monroeworld.dirduo.net.Server) : Screen

@@ -11,9 +11,26 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.1.0-beta.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    signingConfigs {
+        // The real key only exists on the maintainer's side; without it, builds get this machine's own debug key.
+        System.getenv("DIRDUO_KEYSTORE")?.takeIf { it.isNotEmpty() }?.let { path ->
+            create("release") {
+                storeFile = file(path)
+                storePassword = System.getenv("DIRDUO_KEYSTORE_PASSWORD")
+                keyAlias = "dirduo"
+                keyPassword = System.getenv("DIRDUO_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release { signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug") }
+    }
+    // What people install is what gets driven on the emulators.
+    testBuildType = "release"
+    sourceSets["main"].assets.srcDir("$rootDir/legal")
     packaging {
         resources.excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
     }

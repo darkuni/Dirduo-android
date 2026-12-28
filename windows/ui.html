@@ -20,7 +20,9 @@ dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);co
 <h2>On this network</h2><div id="near" style="display:grid;gap:12px"></div>
 <form class="row" id="typed"><input class="grow" id="addr" aria-label="Device address" placeholder="Or type the address it shows"><button>Pair</button></form>
 <p id="note" class="bad" role="status"></p>
-<footer><label><input type="checkbox" id="startup">Start with Windows</label></footer>
+<footer style="display:grid;gap:10px"><label><input type="checkbox" id="startup">Start with Windows</label>
+<p class="dim" style="font-size:12.5px">DirDuo Drive <span id="version"></span>, free and open source. Uses WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos.</p>
+<div class="row" style="margin-left:-6px"><button class="link" id="site">DirDuo on GitHub</button><button class="link" id="winfsp">WinFsp on GitHub</button><button class="link" id="lic">Licenses</button></div></footer>
 </main>
 <dialog id="ask"><p class="name" id="who"></p><p id="code"></p><p class="dim">Check that the device shows the same code, then accept on both.</p><div class="row" style="justify-content:flex-end;margin-top:18px"><button id="no">Cancel</button><button class="go" id="yes">Codes match</button></div></dialog>
 <script>
@@ -39,9 +41,10 @@ async function tick(force){const s=await state(),j=JSON.stringify(s);if(j==last&
  $("need").hidden=s.WinFsp;$("unsent").hidden=!s.Unsent;$("unsentText").textContent=s.Unsent==1?"1 file couldn't be sent. It's safe on this PC.":s.Unsent+" files couldn't be sent. They're safe on this PC.";
  if(!$("paired").contains(document.activeElement)||document.activeElement.tagName!="SELECT")$("paired").replaceChildren(...(s.Paired.length?s.Paired.map(d=>card(d,s)):[el("p","dim","None yet. Open Devices in DirDuo on your phone or tablet, then pair it below.")]));
  $("near").replaceChildren(...(s.Nearby.length?s.Nearby.map(f=>{const c=el("section","card"),r=el("div","row"),b=btn("Pair",()=>pair(f.Addr),"go");b.disabled=s.Pairing;r.append(el("div","grow name",f.Name),b);c.append(r);return c}):[el("p","dim","Looking for devices with DirDuo's Devices screen open…")]));
- $("note").textContent=s.Note;$("startup").checked=s.Startup;$("typed").lastElementChild.disabled=s.Pairing;
+ $("note").textContent=s.Note;$("version").textContent=s.Version;$("startup").checked=s.Startup;$("typed").lastElementChild.disabled=s.Pairing;
  if(s.Code){$("who").textContent="Pair with "+s.CodeName+"?";$("code").textContent=s.Code.slice(0,3)+" "+s.Code.slice(3);if(!$("ask").open)$("ask").showModal()}else if($("ask").open)$("ask").close()}
 $("yes").onclick=()=>answer(true);$("no").onclick=()=>answer(false);$("ask").oncancel=()=>answer(false);
+$("site").onclick=()=>openPage("dirduo");$("winfsp").onclick=()=>openPage("winfsp");$("lic").onclick=()=>openPage("licenses");
 $("install").onclick=()=>installWinFsp();$("unsentOpen").onclick=()=>openUnsent();$("startup").onchange=e=>setStartup(e.target.checked);
 $("typed").onsubmit=e=>{e.preventDefault();if($("addr").value.trim())pair($("addr").value).then(()=>tick(true))};
 tick();setInterval(tick,1000);

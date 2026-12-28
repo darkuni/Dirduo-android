@@ -40,6 +40,31 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+@Composable fun AboutScreen(onLicenses: () -> Unit, back: () -> Unit) {
+    val c = LocalContext.current
+    val version = remember { c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "" }
+    Page("About DirDuo", back) { pad ->
+        Column(Modifier.padding(pad).verticalScroll(rememberScrollState())) {
+            ListItem({ Text("DirDuo for Android") }, supportingContent = { Text("Version $version\nFrom MonroeWorld LLC. Free and open source, under the MIT license.") })
+            ListItem({ Text("Source code and new versions") }, Modifier.clickable {
+                runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/darkuni/dirduo-android"))) }
+            }, supportingContent = { Text("github.com/darkuni/dirduo-android") })
+            ListItem({ Text("Open-source licenses") }, Modifier.clickable(onClick = onLicenses), supportingContent = { Text("The software DirDuo is made with") })
+        }
+    }
+}
+
+@Composable fun LicensesScreen(back: () -> Unit) {
+    val c = LocalContext.current
+    Page("Open-source licenses", back) { pad ->
+        Box(Modifier.padding(pad)) {
+            Loaded(Unit, { c.assets.open("licenses.txt").use { it.readBytes().decodeToString() }.split("\n\n") }) { parts ->
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) { items(parts) { Text(it + "\n", style = MaterialTheme.typography.bodySmall) } }
+            }
+        }
+    }
+}
+
 @Composable fun WebScreen(back: () -> Unit) {
     val web = (LocalContext.current.applicationContext as App).web
     val info by web.info.collectAsState()
