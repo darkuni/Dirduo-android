@@ -20,9 +20,13 @@ internal object Op {
     const val DELETE = 7
     const val RENAME = 8
     const val SET_MODIFIED = 9
+    /** One piece of a file, so a PC can jump around in it without a new connection each time. */
+    const val BLOCK = 10
+    const val SPACE = 11
 }
 
 internal const val CHUNK = 128 * 1024
+internal const val MAX_BLOCK = 1024 * 1024
 internal const val MAX_LIST = 2_000_000
 internal const val PAIR_TIMEOUT_MS = 120_000
 private const val NONCE = 32

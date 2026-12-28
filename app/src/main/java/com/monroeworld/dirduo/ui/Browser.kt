@@ -187,7 +187,8 @@ class Browser(app: Application) : AndroidViewModel(app) {
 
     fun reloadRoots() {
         val local = LocalFileSystem()
-        val paired = duo.peers.paired.value
+        // A paired PC only visits; it never announces files of its own, so there's nothing to show for it.
+        val paired = duo.peers.paired.value.filter { it.lastHost != null }
         val servers = duo.servers.servers.value
         val list = storageRoots(duo).map { (n, f) -> Root(local, Node(f.path, true), n, RootKind.DRIVE) } + paired.map { d ->
             val fs = remotes.getOrPut(d.peer.fingerprint) { duo.peers.fileSystem(d) }

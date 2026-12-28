@@ -86,7 +86,8 @@ class PeerManager(private val context: Context) {
     /** Blocking. Starts answering paired devices and announcing this one on the network. */
     @Synchronized fun startSharing() {
         if (server != null) return
-        val s = PeerServer(identity, policy).also { it.start() }
+        // A fixed port lets a PC be given an address by hand when it can't find this device by itself.
+        val s = (try { PeerServer(identity, policy, PORT) } catch (e: IOException) { PeerServer(identity, policy) }).also { it.start() }
         server = s
         val info = NsdServiceInfo().apply {
             serviceName = "DirDuo-" + identity.fingerprint.take(12)
@@ -114,6 +115,15 @@ class PeerManager(private val context: Context) {
         server = null
         prefs.edit().putBoolean("sharing", false).apply()
         sharing.value = false
+    }
+
+    /** What to type on a PC that can't find this device. */
+    val typedAddress: String? get() {
+        val port = server?.port ?: return null
+        val host = java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            .filter { it.isUp && !it.isLoopback && !it.name.startsWith("rmnet") && !it.name.startsWith("tun") }.sortedByDescending { it.name.startsWith("wlan") }
+            .flatMap { it.inetAddresses.toList() }.firstOrNull { it is java.net.Inet4Address && it.isSiteLocalAddress }?.hostAddress ?: return null
+        return if (port == PORT) host else "$host:$port"
     }
 
     val sharingWanted get() = prefs.getBoolean("sharing", false)
@@ -205,6 +215,7 @@ class PeerManager(private val context: Context) {
 
     private companion object {
         const val ALIAS = "dirduo-identity"
+        const val PORT = 8687
         const val TYPE = "_dirduo._tcp."
     }
 }

@@ -4,3 +4,8 @@ local.properties
 .idea/
 *.jks
 *.keystore
+
+windows/DirDuoDrive.exe
+windows/shots/
+windows/*.syso
+windows/test.log

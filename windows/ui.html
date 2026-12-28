@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>DirDuo Drive</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f8,#121821);--card:light-dark(#fff,#1a2330);--ink:light-dark(#1f2937,#e9edf3);--dim:light-dark(#556173,#a9b4c4);--line:light-dark(#d5dbe4,#2b3646);--blue:light-dark(#1f6fc6,#7db0ff);--green:light-dark(#128a5b,#74cfa0);--red:light-dark(#b3321f,#ff9a8b)}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;background:var(--bg);color:var(--ink);user-select:none}
+main{padding:20px;display:grid;gap:14px}h2{font-size:15px;font-weight:600;margin:10px 0 0}p{margin:0}.dim{color:var(--dim)}.bad{color:var(--red)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:12px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:0}.name{font-weight:600;font-size:16px;overflow-wrap:anywhere}
+.letter{font-size:26px;font-weight:600;color:var(--green);line-height:1}
+button,select,input{font:inherit;color:inherit;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:7px 14px;min-height:36px}
+button{cursor:pointer}button.go{background:var(--blue);color:var(--bg);border-color:transparent;font-weight:600}button.link{background:none;border:0;padding:4px 6px;color:var(--dim)}
+button:disabled{opacity:.5;cursor:default}:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+label{display:flex;gap:9px;align-items:center}input[type=checkbox]{width:18px;min-height:18px;accent-color:var(--blue)}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:24px;width:min(400px,88vw)}dialog::backdrop{background:#0009}
+#code{font:600 46px/1.2 Consolas,monospace;text-align:center;margin:14px 0;letter-spacing:.04em}footer{border-top:1px solid var(--line);padding-top:14px}
+</style></head><body><main>
+<section class="card" id="need" hidden><p><b>One thing is missing.</b> Drive letters need WinFsp, a free driver. Windows will ask before installing it.</p><div class="row"><button class="go" id="install">Install WinFsp</button></div></section>
+<section class="card" id="unsent" hidden><p class="bad" id="unsentText"></p><div class="row"><button id="unsentOpen">Show them</button></div></section>
+<h2>Your devices</h2><div id="paired" style="display:grid;gap:12px"></div>
+<h2>On this network</h2><div id="near" style="display:grid;gap:12px"></div>
+<form class="row" id="typed"><input class="grow" id="addr" aria-label="Device address" placeholder="Or type the address it shows"><button>Pair</button></form>
+<p id="note" class="bad" role="status"></p>
+<footer><label><input type="checkbox" id="startup">Start with Windows</label></footer>
+</main>
+<dialog id="ask"><p class="name" id="who"></p><p id="code"></p><p class="dim">Check that the device shows the same code, then accept on both.</p><div class="row" style="justify-content:flex-end;margin-top:18px"><button id="no">Cancel</button><button class="go" id="yes">Codes match</button></div></dialog>
+<script>
+const $=i=>document.getElementById(i);let last="";
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function btn(x,f,c){const b=el("button",c,x);b.onclick=async()=>{b.disabled=true;await f();tick(true)};return b}
+function card(d,s){const c=el("section","card"),top=el("div","row"),n=el("div","grow");
+ n.append(el("div","name",d.Name),el("div",d.Note&&!d.Mounted?"bad":"dim",d.Busy?(d.Mounted?"Disconnecting…":"Connecting…"):d.Mounted?(d.Note||"Connected"):d.Note||(d.Around?"Ready":"Away. Turn on sharing in DirDuo on it.")));top.append(n);
+ if(d.Mounted)top.append(el("div","letter",d.Letter));
+ else{const p=el("select");p.setAttribute("aria-label","Drive letter");const l=[...new Set([d.Letter||s.Letters[0],...s.Letters])];l.forEach(x=>p.append(new Option(x,x)));p.onchange=()=>setLetter(d.Fp,p.value).then(()=>tick(true));p.disabled=d.Busy;top.append(p)}
+ const act=el("div","row");
+ if(d.Mounted){act.append(btn("Open",()=>openDrive(d.Fp),"go"),btn("Disconnect",()=>disconnect(d.Fp)))}
+ else{const b=btn("Connect",()=>connect(d.Fp),"go");b.disabled=d.Busy;act.append(b);const f=btn("Forget",async()=>{if(confirm("Forget "+d.Name+"? To use it again you'd pair it again. Unpair this PC on the device too."))await forget(d.Fp)},"link");f.disabled=d.Busy;act.append(f)}
+ const a=el("label","grow"),i=el("input");i.type="checkbox";i.checked=d.Auto;i.onchange=()=>setAuto(d.Fp,i.checked);a.append(i,"Connect by itself");act.append(a);c.append(top,act);return c}
+async function tick(force){const s=await state(),j=JSON.stringify(s);if(j==last&&!force)return;last=j;
+ $("need").hidden=s.WinFsp;$("unsent").hidden=!s.Unsent;$("unsentText").textContent=s.Unsent==1?"1 file couldn't be sent. It's safe on this PC.":s.Unsent+" files couldn't be sent. They're safe on this PC.";
+ if(!$("paired").contains(document.activeElement)||document.activeElement.tagName!="SELECT")$("paired").replaceChildren(...(s.Paired.length?s.Paired.map(d=>card(d,s)):[el("p","dim","None yet. Open Devices in DirDuo on your phone or tablet, then pair it below.")]));
+ $("near").replaceChildren(...(s.Nearby.length?s.Nearby.map(f=>{const c=el("section","card"),r=el("div","row"),b=btn("Pair",()=>pair(f.Addr),"go");b.disabled=s.Pairing;r.append(el("div","grow name",f.Name),b);c.append(r);return c}):[el("p","dim","Looking for devices with DirDuo's Devices screen open…")]));
+ $("note").textContent=s.Note;$("startup").checked=s.Startup;$("typed").lastElementChild.disabled=s.Pairing;
+ if(s.Code){$("who").textContent="Pair with "+s.CodeName+"?";$("code").textContent=s.Code.slice(0,3)+" "+s.Code.slice(3);if(!$("ask").open)$("ask").showModal()}else if($("ask").open)$("ask").close()}
+$("yes").onclick=()=>answer(true);$("no").onclick=()=>answer(false);$("ask").oncancel=()=>answer(false);
+$("install").onclick=()=>installWinFsp();$("unsentOpen").onclick=()=>openUnsent();$("startup").onchange=e=>setStartup(e.target.checked);
+$("typed").onsubmit=e=>{e.preventDefault();if($("addr").value.trim())pair($("addr").value).then(()=>tick(true))};
+tick();setInterval(tick,1000);
+</script></body></html>

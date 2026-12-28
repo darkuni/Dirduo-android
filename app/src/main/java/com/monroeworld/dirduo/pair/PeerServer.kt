@@ -105,11 +105,12 @@ class PeerServer(private val identity: Identity, private val policy: PeerPolicy,
         val path = inp.readUTF()
         val arg = when (op) {
             Op.RENAME -> inp.readUTF()
-            Op.READ, Op.SET_MODIFIED -> inp.readLong()
+            Op.READ, Op.SET_MODIFIED, Op.BLOCK -> inp.readLong()
             else -> null
         }
+        val want = if (op == Op.BLOCK) inp.readInt() else 0
         try {
-            if (op > Op.READ && policy.access(fp) != Access.FULL) throw IOException("The other device allows reading only")
+            if (op in Op.WRITE..Op.SET_MODIFIED && policy.access(fp) != Access.FULL) throw IOException("The other device allows reading only")
             when (op) {
                 Op.LIST -> {
                     val dir = resolve(path)
@@ -128,6 +129,20 @@ class PeerServer(private val identity: Identity, private val policy: PeerPolicy,
                     }
                 }
                 Op.READ -> return send(item(path), arg as Long, fp, out)
+                Op.BLOCK -> {
+                    if (want !in 0..MAX_BLOCK) throw IOException("Bad block size")
+                    val buf = ByteArray(want)
+                    var n = 0
+                    item(path).inputStream().use { s ->
+                        s.channel.position((arg as Long).coerceAtLeast(0))
+                        while (n < want) { val k = s.read(buf, n, want - n); if (k < 0) break; n += k }
+                    }
+                    out.ok(); out.writeInt(n); out.write(buf, 0, n)
+                }
+                Op.SPACE -> {
+                    val f = resolve(path) ?: policy.roots().values.maxByOrNull { it.usableSpace } ?: throw IOException("No storage")
+                    out.ok(); out.writeLong(f.totalSpace); out.writeLong(f.usableSpace)
+                }
                 Op.WRITE -> return receive(item(path), fp, inp, out)
                 Op.MKDIR -> {
                     val f = item(path)
@@ -179,7 +194,8 @@ class PeerServer(private val identity: Identity, private val policy: PeerPolicy,
                     inp.readFully(buf, 0, n); o.write(buf, 0, n)
                 }
             }
-            if (f.isDirectory || !part.renameTo(f)) throw IOException("Can't write ${f.name}")
+            if (f.isDirectory) throw IOException("A folder with this name is in the way")
+            java.nio.file.Files.move(part.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             out.ok()
             return true
         } finally { part.delete() }

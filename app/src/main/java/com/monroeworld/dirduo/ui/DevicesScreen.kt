@@ -49,6 +49,8 @@ import kotlinx.coroutines.withContext
             ListItem({ Text("Share this device") },
                 supportingContent = { Text("Paired devices can reach your files over Wi-Fi. No account, nothing leaves your network.") },
                 trailingContent = { Switch(sharing, { on -> io { if (on) peers.startSharing() else peers.stopSharing() } }) })
+            val typed = remember(sharing, paired) { if (sharing) peers.typedAddress else null }
+            if (typed != null) Note("On a PC, use DirDuo Drive. If it can't find this device, type $typed")
             Heading("Paired")
             if (paired.isEmpty()) Note("Nothing paired yet. Open this screen on both devices, then pick one below.")
             paired.forEach { d ->
