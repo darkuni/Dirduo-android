@@ -36,6 +36,8 @@ class AppTest {
 
     private fun shot(name: String) {
         ui.waitForIdle()
+        // The screen shows a frame or two after Compose says it's done, longer on a slow emulator.
+        Thread.sleep(900)
         val b = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
         val dir = File(sd, "dirduo-shots").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -128,7 +130,11 @@ class AppTest {
         shot("12-text")
         ui.onNodeWithContentDescription("Back").performClick()
         inPane(0, "photo.jpg").performClick(); waitFor("picture") { ui.onAllNodesWithContentDescription("photo.jpg").fetchSemanticsNodes().isNotEmpty() }
-        shot("13-picture"); ui.onNodeWithContentDescription("Back").performClick()
+        shot("13-picture")
+        val seen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        val mid = seen.getPixel(seen.width / 2, seen.height / 2)
+        assertTrue("picture not drawn, middle is ${Integer.toHexString(mid)}", android.graphics.Color.green(mid) > 110 && android.graphics.Color.red(mid) < 80)
+        ui.onNodeWithContentDescription("Back").performClick()
         ui.onNode(hasScrollAction() and hasTestTag("pane0")).performScrollToNode(hasText("tone.wav"))
         inPane(0, "tone.wav").performClick(); Thread.sleep(3000)
         assertTrue(ui.onAllNodesWithText("Can't play", substring = true).fetchSemanticsNodes().isEmpty())

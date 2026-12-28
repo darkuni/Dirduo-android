@@ -7,6 +7,7 @@ P=com.monroeworld.dirduo
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow || true
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 timeout 900 adb shell am instrument -w -r -e timeout_msec 150000 $P.test/androidx.test.runner.AndroidJUnitRunner | tee out/tests.txt
 # which tests started and how each one ended
