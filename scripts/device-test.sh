@@ -32,3 +32,13 @@ if ! grep -q "OK (" out/tests.txt; then
   grep -vE "^\s+at (org.junit|androidx.test|java.lang.reflect|android.app|java.util.concurrent|kotlin)|STATUS: (class|current|id|numtests|stream)|STATUS_CODE" out/tests.txt | head -50 | while IFS= read -r l; do [ -n "$l" ] && echo "::error::$l"; done
   exit 1
 fi
+
+# An older build finds this one, and updates to it through Android's own installer.
+S=$(mktemp -d); V=$(sed -n 's/.*versionName = "\([0-9.]*\(-[a-z.0-9]*\)*\)".*/\1/p' app/build.gradle.kts | grep -v test | head -1)
+mkdir "$S/v$V"; cp app/build/outputs/apk/release/app-release.apk "$S/v$V/DirDuo-$V.apk"
+echo "[{\"tag_name\":\"v$V\",\"prerelease\":true,\"assets\":[{\"name\":\"DirDuo-$V.apk\",\"state\":\"uploaded\"}]}]" > "$S/feed.json"
+./gradlew --no-daemon assembleRelease -PupdateTest=http://10.0.2.2:8099 > out/build-old.log 2>&1 || { tail -5 out/build-old.log; echo "::error::the old build failed"; exit 1; }
+python3 -m http.server 8099 --directory "$S" > out/update-server.txt 2>&1 &
+python3 scripts/update-test.py "$V"; r=$?
+kill %1
+exit $r

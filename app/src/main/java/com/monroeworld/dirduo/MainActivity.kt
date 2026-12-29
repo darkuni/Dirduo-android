@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); (application as App).peers.startLooking() }
     override fun onStop() { (application as App).peers.stopLooking(); super.onStop() }
-    override fun onResume() { super.onResume(); check() }
+    override fun onResume() { super.onResume(); check(); (application as App).updates.run { resumed(); if (allowed) maybeCheck() } }
 
     private fun check() {
         val was = allowed

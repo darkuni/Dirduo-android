@@ -14,7 +14,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const version = "0.1.0-beta.2"
+// A variable, so that test builds can be older than they are.
+var version = "0.1.0-beta.3"
 
 //go:embed licenses.txt
 var licenses string
@@ -87,6 +88,11 @@ func openWindow(m *Manager) {
 		w.Bind("installWinFsp", m.InstallWinFsp)
 		w.Bind("setStartup", m.SetStartup)
 		w.Bind("openPage", m.OpenPage)
+		w.Bind("checkNow", m.CheckNow)
+		w.Bind("setChecks", m.SetChecks)
+		w.Bind("setBetas", m.SetBetas)
+		w.Bind("installUpdate", m.InstallUpdate)
+		w.Bind("notNow", m.NotNow)
 		w.SetHtml(page)
 		window.Store(uintptr(w.Window()))
 		w.Run()
@@ -95,6 +101,7 @@ func openWindow(m *Manager) {
 }
 
 func main() {
+	waitForOld()
 	// A second start only brings the first one's window up.
 	name, _ := windows.UTF16PtrFromString(`Local\DirDuoDriveShow`)
 	show, err := windows.CreateEvent(nil, 0, 0, name)
@@ -107,6 +114,8 @@ func main() {
 		fatal(err.Error())
 	}
 	go m.run()
+	go m.watchForUpdates()
+	go tidy()
 	go func() {
 		for {
 			if e, _ := windows.WaitForSingleObject(show, windows.INFINITE); e != windows.WAIT_OBJECT_0 {
@@ -120,6 +129,20 @@ func main() {
 		systray.SetTooltip("DirDuo Drive")
 		systray.SetOnTapped(func() { openWindow(m) })
 		open := systray.AddMenuItem("Open DirDuo Drive", "")
+		upd := systray.AddMenuItem("Update DirDuo Drive", "")
+		upd.Hide()
+		m.mu.Lock()
+		m.onUpdate = func(v string) {
+			if v == "" {
+				upd.Hide()
+				systray.SetTooltip("DirDuo Drive")
+			} else {
+				upd.SetTitle("Update to " + v + "...")
+				upd.Show()
+				systray.SetTooltip("DirDuo Drive: " + v + " is ready")
+			}
+		}
+		m.mu.Unlock()
 		systray.AddSeparator()
 		quit := systray.AddMenuItem("Disconnect everything and quit", "")
 		if !slices.Contains(os.Args, "--tray") {
@@ -128,6 +151,8 @@ func main() {
 		for {
 			select {
 			case <-open.ClickedCh:
+				openWindow(m)
+			case <-upd.ClickedCh:
 				openWindow(m)
 			case <-quit.ClickedCh:
 				systray.Quit()

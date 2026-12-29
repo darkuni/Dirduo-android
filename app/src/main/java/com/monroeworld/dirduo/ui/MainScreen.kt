@@ -64,6 +64,7 @@ private enum class Ask { NONE, DELETE, FOLDER, RENAME }
         snackbarHost = { SnackbarHost(snack) },
         bottomBar = {
             Column {
+                UpdateStrip(app)
                 JobStrip(app)
                 Actions(b, go) { ask = it }
             }

@@ -1,5 +1,8 @@
 <resources>
     <string name="app_name">DirDuo</string>
+    <string name="channel_updates">Updates</string>
+    <string name="updated">DirDuo is now %s</string>
+    <string name="updated_tap">Tap to open it</string>
     <string name="channel_work">Transfers and sharing</string>
     <string name="working">Working…</string>
     <string name="sharing_on">Available to your paired devices</string>

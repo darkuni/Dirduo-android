@@ -4,6 +4,7 @@ import android.app.Application
 import com.monroeworld.dirduo.jobs.JobCenter
 import com.monroeworld.dirduo.net.ServerStore
 import com.monroeworld.dirduo.pair.PeerManager
+import com.monroeworld.dirduo.update.UpdateManager
 import com.monroeworld.dirduo.vault.VaultManager
 import com.monroeworld.dirduo.web.WebAccess
 
@@ -21,6 +22,9 @@ class App : Application() {
     lateinit var web: WebAccess
         private set
 
+    lateinit var updates: UpdateManager
+        private set
+
     override fun onCreate() {
         super.onCreate()
         peers = PeerManager(this)
@@ -28,5 +32,6 @@ class App : Application() {
         vault = VaultManager(this)
         web = WebAccess(this)
         jobs = JobCenter(this)
+        updates = UpdateManager(this)
     }
 }

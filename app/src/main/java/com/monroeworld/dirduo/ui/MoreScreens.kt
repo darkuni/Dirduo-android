@@ -46,7 +46,8 @@ import java.io.File
     Page("About DirDuo", back) { pad ->
         Column(Modifier.padding(pad).verticalScroll(rememberScrollState())) {
             ListItem({ Text("DirDuo for Android") }, supportingContent = { Text("Version $version\nFrom MonroeWorld LLC. Free and open source, under the MIT license.") })
-            ListItem({ Text("Source code and new versions") }, Modifier.clickable {
+            UpdateSettings(c.applicationContext as App)
+            ListItem({ Text("Source code and all versions") }, Modifier.clickable {
                 runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/darkuni/dirduo-android"))) }
             }, supportingContent = { Text("github.com/darkuni/dirduo-android") })
             ListItem({ Text("Open-source licenses") }, Modifier.clickable(onClick = onLicenses), supportingContent = { Text("The software DirDuo is made with") })

@@ -15,6 +15,7 @@ import (
 
 	"dirduo.com/drive/drive"
 	"dirduo.com/drive/peer"
+	"dirduo.com/drive/update"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
@@ -47,6 +48,9 @@ type Manager struct {
 	prompt  *prompt
 	note    string
 	lost    int
+
+	up       upState
+	onUpdate func(version string) // tells the tray; "" when there's nothing to say
 }
 
 func newManager() (*Manager, error) {
@@ -282,12 +286,14 @@ type view struct {
 	Letters                  []string
 	Code, CodeName, Note     string
 	Unsent                   int
+	Update                   upState
+	Checks, Betas            bool
 }
 
 func (m *Manager) State() view {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	v := view{Version: version, WinFsp: drive.HaveWinFsp(), Startup: startsWithWindows(), Pairing: m.pairing, Letters: letters(), Note: m.note, Unsent: m.lost, Paired: []viewDevice{}, Nearby: []peer.Found{}}
+	v := view{Version: version, WinFsp: drive.HaveWinFsp(), Startup: startsWithWindows(), Pairing: m.pairing, Letters: letters(), Note: m.note, Unsent: m.lost, Update: m.up, Checks: !m.cfg.NoUpdateChecks, Betas: m.betas(), Paired: []viewDevice{}, Nearby: []peer.Found{}}
 	for _, d := range m.cfg.Devices {
 		l := m.live[d.Fingerprint]
 		_, around := m.found[d.Fingerprint]
@@ -469,11 +475,18 @@ func (m *Manager) InstallWinFsp() {
 	}
 }
 
-// OpenPage opens one of three fixed places, never an address that came from somewhere else.
+// OpenPage opens one of a few fixed places, never an address that came from somewhere else.
 func (m *Manager) OpenPage(which string) {
 	switch which {
 	case "dirduo":
 		exec.Command("explorer.exe", "https://github.com/darkuni/dirduo-android").Start()
+	case "news":
+		m.mu.Lock()
+		v := m.up.Version
+		m.mu.Unlock()
+		if update.Valid(v) {
+			exec.Command("explorer.exe", "https://github.com/darkuni/dirduo-android/releases/tag/v"+v).Start()
+		}
 	case "winfsp":
 		exec.Command("explorer.exe", "https://github.com/winfsp/winfsp").Start()
 	case "licenses":

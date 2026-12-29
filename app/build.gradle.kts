@@ -12,8 +12,13 @@ android {
         applicationId = "com.monroeworld.dirduo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.1.0-beta.2"
+        versionCode = 3
+        versionName = "0.1.0-beta.3"
+        // Where updates come from. Only the update test points these, and the version, somewhere else.
+        val test = providers.gradleProperty("updateTest").orNull
+        if (test != null) { versionCode = 1; versionName = "0.0.1-test" }
+        buildConfigField("String", "UPDATE_FEED", if (test != null) "\"$test/feed.json\"" else "\"https://api.github.com/repos/darkuni/dirduo-android/releases?per_page=30\"")
+        buildConfigField("String", "UPDATE_FILES", if (test != null) "\"$test/\"" else "\"https://github.com/darkuni/dirduo-android/releases/download/\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -42,7 +47,7 @@ android {
     packaging {
         resources.excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

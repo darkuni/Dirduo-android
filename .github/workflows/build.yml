@@ -128,7 +128,7 @@ jobs:
         run: |
           go mod verify
           export DIRDUO_PEER="$PWD/testpeer/run.sh"
-          go vet ./... && go test ./peer ./drive 2>&1 | tee test.log; s=${PIPESTATUS[0]}
+          go vet ./... && go test ./peer ./drive ./update 2>&1 | tee test.log; s=${PIPESTATUS[0]}
           [ $s = 0 ] || grep -E -A6 "^(---|panic|FAIL| +drive)" test.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done
           exit $s
       - name: Build the app
@@ -139,6 +139,16 @@ jobs:
       - name: Use the drive letter like a person would
         shell: pwsh
         run: ./testpeer/e2e.ps1
+      - name: Update from an older version to this one
+        run: |
+          v=$(sed -n 's/^var version = "\(.*\)"/\1/p' main_windows.go); s="$RUNNER_TEMP/srv"; mkdir -p "$s/v$v" old
+          cp DirDuoDrive.exe "$s/v$v/DirDuoDrive-$v.exe"
+          DIRDUO_KEYSTORE="$RUNNER_TEMP/key/dirduo-signing-key.pfx" DIRDUO_KEYSTORE_PASSWORD="$(cat "$RUNNER_TEMP/key/password.txt")" \
+            java ../scripts/SignUpdate.java "$v" "$s/v$v/DirDuoDrive-$v.exe" "$RUNNER_TEMP/cert.txt"
+          echo "[{\"tag_name\":\"v$v\",\"assets\":[{\"name\":\"DirDuoDrive-$v.exe\",\"state\":\"uploaded\"},{\"name\":\"DirDuoDrive-$v.exe.sig\",\"state\":\"uploaded\"}]}]" > "$s/feed.json"
+          u=dirduo.com/drive/update
+          go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=0.0.1-test -X $u.Feed=http://127.0.0.1:8099/feed.json -X $u.Files=http://127.0.0.1:8099/ -X $u.testSigner=$(cat "$RUNNER_TEMP/cert.txt")" -o old/DirDuoDrive.exe .
+          pwsh ./testpeer/update.ps1
       - name: Publish screenshots to a side branch
         if: always() && github.event_name == 'workflow_dispatch'
         run: |
@@ -163,13 +173,24 @@ jobs:
       - name: Release a version tag, or refresh the rolling test build
         env:
           GH_TOKEN: ${{ github.token }}
+          KEY: ${{ secrets.DIRDUO_KEYSTORE_BASE64 }}
+          DIRDUO_KEYSTORE_PASSWORD: ${{ secrets.DIRDUO_KEYSTORE_PASSWORD }}
         run: |
           mkdir out
+          v=$(sed -n 's/^var version = "\(.*\)"/\1/p' windows/main_windows.go)
+          # Signed on every push, not only for releases, so a problem with it shows up early.
+          if [ -n "$KEY" ]; then
+            echo "$KEY" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/dirduo.jks"
+            DIRDUO_KEYSTORE="$RUNNER_TEMP/dirduo.jks" java scripts/SignUpdate.java "$v" in/DirDuoDrive.exe
+            rm "$RUNNER_TEMP/dirduo.jks"
+            openssl x509 -inform DER -in windows/update/signer.der -noout -pubkey > pub.pem
+            printf 'DirDuo Drive update\n%s\n%s\n' "$v" "$(sha256sum in/DirDuoDrive.exe | cut -d' ' -f1)" | openssl dgst -sha256 -verify pub.pem -signature in/DirDuoDrive.exe.sig
+          fi
           case "$GITHUB_REF" in
             refs/tags/v*)
               v=${GITHUB_REF_NAME#v}
-              grep -q "versionName = \"$v\"" app/build.gradle.kts && grep -q "version = \"$v\"" windows/main_windows.go || { echo "::error::the tag and the apps disagree about the version"; exit 1; }
-              cp in/*.apk "out/DirDuo-$v.apk"; cp in/DirDuoDrive.exe "out/DirDuoDrive-$v.exe"
+              grep -q "versionName = \"$v\"" app/build.gradle.kts && grep -q "version = \"$v\"" windows/main_windows.go && grep -q "\"$v\"" windows/winres/winres.json || { echo "::error::the tag and the apps disagree about the version"; exit 1; }
+              cp in/*.apk "out/DirDuo-$v.apk"; cp in/DirDuoDrive.exe "out/DirDuoDrive-$v.exe"; cp in/DirDuoDrive.exe.sig "out/DirDuoDrive-$v.exe.sig"
               (cd out && sha256sum * > SHA256SUMS.txt)
               # Publishing a release on the website makes the tag, so the release is usually there already.
               gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && gh release upload "$GITHUB_REF_NAME" out/* --clobber ||

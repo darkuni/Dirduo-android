@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 	"unsafe"
 
 	"dirduo.com/drive/peer"
@@ -23,6 +24,11 @@ type Config struct {
 	Cert    []byte   `json:"cert"`
 	Key     []byte   `json:"key"` // sealed to this Windows account
 	Devices []Device `json:"devices"`
+
+	NoUpdateChecks bool      `json:"noUpdateChecks,omitempty"`
+	Betas          *bool     `json:"betas,omitempty"` // unset: only if this is one
+	LastCheck      time.Time `json:"lastCheck"`
+	NotNow         string    `json:"notNow,omitempty"` // the version the person waved away
 }
 
 func dataDir() string {

@@ -14,6 +14,7 @@ label{display:flex;gap:9px;align-items:center}input[type=checkbox]{width:18px;mi
 dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:24px;width:min(400px,88vw)}dialog::backdrop{background:#0009}
 #code{font:600 46px/1.2 Consolas,monospace;text-align:center;margin:14px 0;letter-spacing:.04em}footer{border-top:1px solid var(--line);padding-top:14px}
 </style></head><body><main>
+<section class="card" id="update" hidden><p><b id="upTitle"></b> <span id="upText"></span></p><p class="bad" id="upNote" role="status"></p><div class="row" id="upButtons"><button class="go" id="upGo">Update now</button><button id="upNews">What's new</button><button class="link" id="upLater">Not now</button></div></section>
 <section class="card" id="need" hidden><p><b>One thing is missing.</b> Drive letters need WinFsp, a free driver. Windows will ask before installing it.</p><div class="row"><button class="go" id="install">Install WinFsp</button></div></section>
 <section class="card" id="unsent" hidden><p class="bad" id="unsentText"></p><div class="row"><button id="unsentOpen">Show them</button></div></section>
 <h2>Your devices</h2><div id="paired" style="display:grid;gap:12px"></div>
@@ -21,6 +22,9 @@ dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);co
 <form class="row" id="typed"><input class="grow" id="addr" aria-label="Device address" placeholder="Or type the address it shows"><button>Pair</button></form>
 <p id="note" class="bad" role="status"></p>
 <footer style="display:grid;gap:10px"><label><input type="checkbox" id="startup">Start with Windows</label>
+<label><input type="checkbox" id="checks">Look for updates once a day</label>
+<label><input type="checkbox" id="betas">Include betas</label>
+<div class="row"><button id="checkNow">Check for updates</button><span class="dim" id="checked" role="status"></span></div>
 <p class="dim" style="font-size:12.5px">DirDuo Drive <span id="version"></span>, free and open source. Uses WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos.</p>
 <div class="row" style="margin-left:-6px"><button class="link" id="site">DirDuo on GitHub</button><button class="link" id="winfsp">WinFsp on GitHub</button><button class="link" id="lic">Licenses</button></div></footer>
 </main>
@@ -42,10 +46,14 @@ async function tick(force){const s=await state(),j=JSON.stringify(s);if(j==last&
  if(!$("paired").contains(document.activeElement)||document.activeElement.tagName!="SELECT")$("paired").replaceChildren(...(s.Paired.length?s.Paired.map(d=>card(d,s)):[el("p","dim","None yet. Open Devices in DirDuo on your phone or tablet, then pair it below.")]));
  $("near").replaceChildren(...(s.Nearby.length?s.Nearby.map(f=>{const c=el("section","card"),r=el("div","row"),b=btn("Pair",()=>pair(f.Addr),"go");b.disabled=s.Pairing;r.append(el("div","grow name",f.Name),b);c.append(r);return c}):[el("p","dim","Looking for devices with DirDuo's Devices screen open…")]));
  $("note").textContent=s.Note;$("version").textContent=s.Version;$("startup").checked=s.Startup;$("typed").lastElementChild.disabled=s.Pairing;
+ const u=s.Update;$("update").hidden=!u.Show;$("upTitle").textContent="DirDuo Drive "+u.Version+(u.Stage=="ready"?" is ready.":"");
+ $("upText").textContent=u.Stage=="downloading"?"Downloading… "+u.Percent+"%":u.Stage=="restarting"?"Restarting…":"Your drives disconnect for a few seconds while it restarts.";$("upButtons").hidden=u.Stage!="ready";$("upNote").textContent=u.Note;$("upNote").hidden=!u.Note;
+ $("checks").checked=s.Checks;$("betas").checked=s.Betas;$("checkNow").disabled=u.Checking||u.Stage=="downloading"||u.Stage=="restarting";$("checked").textContent=u.Checking?"Looking…":u.Said;
  if(s.Code){$("who").textContent="Pair with "+s.CodeName+"?";$("code").textContent=s.Code.slice(0,3)+" "+s.Code.slice(3);if(!$("ask").open)$("ask").showModal()}else if($("ask").open)$("ask").close()}
 $("yes").onclick=()=>answer(true);$("no").onclick=()=>answer(false);$("ask").oncancel=()=>answer(false);
 $("site").onclick=()=>openPage("dirduo");$("winfsp").onclick=()=>openPage("winfsp");$("lic").onclick=()=>openPage("licenses");
-$("install").onclick=()=>installWinFsp();$("unsentOpen").onclick=()=>openUnsent();$("startup").onchange=e=>setStartup(e.target.checked);
+$("install").onclick=()=>installWinFsp();$("unsentOpen").onclick=()=>openUnsent();$("checkNow").onclick=()=>checkNow().then(()=>tick(true));$("checks").onchange=e=>setChecks(e.target.checked);$("betas").onchange=e=>setBetas(e.target.checked).then(()=>tick(true));$("upGo").onclick=()=>installUpdate().then(()=>tick(true));$("upNews").onclick=()=>openPage("news");$("upLater").onclick=()=>notNow().then(()=>tick(true));
+$("startup").onchange=e=>setStartup(e.target.checked);
 $("typed").onsubmit=e=>{e.preventDefault();if($("addr").value.trim())pair($("addr").value).then(()=>tick(true))};
 tick();setInterval(tick,1000);
 </script></body></html>
