@@ -86,10 +86,6 @@ jobs:
           emulator-boot-timeout: 300
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: bash scripts/device-test.sh
-      - name: Temporary look
-        if: always()
-        run: |
-          for n in 8-update-ready 9-update-asks; do [ -f out/shots/$n.png ] && base64 -w3000 out/shots/$n.png | sed "s/^/SHOT $n /" || true; done
       - name: Publish screenshots to the ci-shots branch
         if: always() && github.event_name == 'workflow_dispatch'
         run: |
@@ -155,12 +151,6 @@ jobs:
           ./testpeer/e2e.ps1
           if ($LASTEXITCODE) { exit 1 }
           ./testpeer/update.ps1
-      - name: Temporary look
-        if: always()
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          foreach ($n in 'update-ready', 'update-busy') { $m = New-Object IO.MemoryStream; [Drawing.Image]::FromFile("$PWD/shots/$n.png").Save($m, [Drawing.Imaging.ImageFormat]::Jpeg); $b = [Convert]::ToBase64String($m.ToArray()); for ($i = 0; $i -lt $b.Length; $i += 3000) { "SHOT $n " + $b.Substring($i, [Math]::Min(3000, $b.Length - $i)) } }
       - name: Publish screenshots to a side branch
         if: always() && github.event_name == 'workflow_dispatch'
         run: |
