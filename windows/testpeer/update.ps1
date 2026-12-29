@@ -17,6 +17,7 @@ function Why {
         }
     }
 }
+function Press($text) { (Button $text).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 function Need($what, [scriptblock]$test) {
     $ok = $false; try { $ok = & $test } catch { $what += " : $($_.Exception.Message)" }
     if ($ok) { Write-Host "ok    $what" } else { Write-Host "::error::update: $what"; Shot 'update-failed'; Why; exit 1 }
@@ -38,13 +39,14 @@ $exe = (Resolve-Path ./old/DirDuoDrive.exe).Path
 $new = (Get-FileHash ./DirDuoDrive.exe).Hash
 $first = Start-Process $exe -PassThru
 Need 'the old version mounts' { Until 60 { Test-Path 'M:\' } }
-Need 'finds the new version by itself' { Until 60 { Button 'Update now' } }
+# Today's look by itself already happened in the test before this one.
+Need 'finds the new version when asked' { (Until 60 { Button 'Check for updates' }) -and $(Press 'Check for updates'; Until 30 { Button 'Update now' }) }
 Shot 'update-ready'
 $f = [IO.File]::Open('M:\Internal storage\Shopping list.txt', 'Open', 'Read', 'ReadWrite')
-Need 'waits while a file is open' { (Button 'Update now').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 8; -not $first.HasExited -and (Get-FileHash $exe).Hash -ne $new -and (Test-Path 'M:\') }
+Need 'waits while a file is open' { Press 'Update now'; Start-Sleep 8; -not $first.HasExited -and (Get-FileHash $exe).Hash -ne $new -and (Test-Path 'M:\') }
 Shot 'update-busy'
 $f.Close(); Start-Sleep 3
-Need 'updates' { (Button 'Update now').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Until 90 { $first.HasExited -and (Get-FileHash $exe).Hash -eq $new } }
+Need 'updates' { Press 'Update now'; Until 90 { $first.HasExited -and (Get-FileHash $exe).Hash -eq $new } }
 Need 'the new one runs and mounts' { (Until 60 { @(Get-Process DirDuoDrive -ErrorAction SilentlyContinue).Count -eq 1 }) -and (Until 60 { Test-Path 'M:\Internal storage' }) }
 Need 'nothing left behind' { Until 40 { -not (Get-ChildItem ./old | Where-Object Name -ne 'DirDuoDrive.exe') -and -not (Test-Path "$w/data/update.exe") } }
 Shot 'update-done'
