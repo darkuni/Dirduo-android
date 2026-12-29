@@ -68,4 +68,4 @@ Start-Process ./DirDuoDrive.exe; Start-Sleep 3
 Check 'a second start only shows the first' { @(Get-Process DirDuoDrive).Count -eq 1 }
 Shot 'mounted'
 $log | Set-Content shots/e2e.txt; Copy-Item "$w/peer.log" shots/ -ErrorAction SilentlyContinue
-if ($failed) { exit 1 }
+exit [int][bool]$failed

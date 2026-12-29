@@ -136,10 +136,7 @@ jobs:
           go run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64
           CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o DirDuoDrive.exe .
           ls -la DirDuoDrive.exe
-      - name: Use the drive letter like a person would
-        shell: pwsh
-        run: ./testpeer/e2e.ps1
-      - name: Update from an older version to this one
+      - name: Build an older version, and a releases page with this one on it
         run: |
           v=$(sed -n 's/^var version = "\(.*\)"/\1/p' main_windows.go); s="$RUNNER_TEMP/srv"; mkdir -p "$s/v$v" old
           cp DirDuoDrive.exe "$s/v$v/DirDuoDrive-$v.exe"
@@ -148,7 +145,12 @@ jobs:
           echo "[{\"tag_name\":\"v$v\",\"assets\":[{\"name\":\"DirDuoDrive-$v.exe\",\"state\":\"uploaded\"},{\"name\":\"DirDuoDrive-$v.exe.sig\",\"state\":\"uploaded\"}]}]" > "$s/feed.json"
           u=dirduo.com/drive/update
           go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=0.0.1-test -X $u.Feed=http://127.0.0.1:8099/feed.json -X $u.Files=http://127.0.0.1:8099/ -X $u.testSigner=$(cat "$RUNNER_TEMP/cert.txt")" -o old/DirDuoDrive.exe .
-          pwsh ./testpeer/update.ps1
+      - name: Use the drive letter like a person would
+        shell: pwsh
+        run: |
+          ./testpeer/e2e.ps1
+          if ($LASTEXITCODE) { exit 1 }
+          ./testpeer/update.ps1
       - name: Publish screenshots to a side branch
         if: always() && github.event_name == 'workflow_dispatch'
         run: |
