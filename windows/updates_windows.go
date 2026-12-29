@@ -180,6 +180,7 @@ func (m *Manager) install(v string) (note string) {
 		undo()
 		return "The new version didn't start, so the old one is back: " + err.Error()
 	}
+	os.Remove(fresh)
 	systray.Quit() // lets go of the drives; the new version waits for that
 	return ""
 }
@@ -206,6 +207,9 @@ func tidy() {
 	if err != nil {
 		return
 	}
-	time.Sleep(10 * time.Second)
-	update.CleanUp(exe)
+	// More than once, because virus scanners like to hold on to a program that just ended.
+	for _, wait := range []time.Duration{10, 20, 60} {
+		time.Sleep(wait * time.Second)
+		update.CleanUp(exe)
+	}
 }

@@ -10,6 +10,7 @@ function Shot($name) {
 }
 function Why {
     Get-Content "$w/srv.err" -ErrorAction SilentlyContinue | Select-Object -Last 12
+    Get-ChildItem ./old, "$w/data" | ForEach-Object FullName
     "last check: $((Get-Content "$w/data/config.json" -Raw | ConvertFrom-Json).lastCheck)"
     foreach ($p in Get-Process DirDuoDrive -ErrorAction SilentlyContinue) {
         foreach ($win in $A::RootElement.FindAll('Children', (New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id))) {
@@ -48,6 +49,6 @@ Shot 'update-busy'
 $f.Close(); Start-Sleep 3
 Need 'updates' { Press 'Update now'; Until 90 { $first.HasExited -and (Get-FileHash $exe).Hash -eq $new } }
 Need 'the new one runs and mounts' { (Until 60 { @(Get-Process DirDuoDrive -ErrorAction SilentlyContinue).Count -eq 1 }) -and (Until 60 { Test-Path 'M:\Internal storage' }) }
-Need 'nothing left behind' { Until 40 { -not (Get-ChildItem ./old | Where-Object Name -ne 'DirDuoDrive.exe') -and -not (Test-Path "$w/data/update.exe") } }
+Need "nothing left behind" { Until 60 { -not (Get-ChildItem ./old | Where-Object Name -ne 'DirDuoDrive.exe') -and -not (Test-Path "$w/data/update.exe") } }
 Shot 'update-done'
 Stop-Process $srv -Force
