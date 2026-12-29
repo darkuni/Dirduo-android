@@ -2,7 +2,7 @@
 
 ### New
 
-- **DirDuo for Android** shows a line above the buttons when an update is ready, and Android asks before installing it. Settings are under **About DirDuo**
+- **DirDuo for Android** shows a line above the buttons when an update is ready. Before Android 12, Android asks once more before installing it. Settings are under **About DirDuo**
 - **DirDuo Drive** shows it in its window and tray menu. Your drives disconnect for a few seconds while it restarts, and it waits if a program still has a file open on one
 - Turn the daily look off, or leave betas out, in either app
 - Every update is checked against DirDuo's signing key before it runs

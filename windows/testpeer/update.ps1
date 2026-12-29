@@ -8,9 +8,18 @@ function Shot($name) {
     $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height
     [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD/shots/$name.png")
 }
+function Why {
+    Get-Content "$w/srv.err" -ErrorAction SilentlyContinue | Select-Object -Last 12
+    "last check: $((Get-Content "$w/data/config.json" -Raw | ConvertFrom-Json).lastCheck)"
+    foreach ($p in Get-Process DirDuoDrive -ErrorAction SilentlyContinue) {
+        foreach ($win in $A::RootElement.FindAll('Children', (New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id))) {
+            "window '$($win.Current.Name)': " + (($win.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -First 60) -join ' | ')
+        }
+    }
+}
 function Need($what, [scriptblock]$test) {
     $ok = $false; try { $ok = & $test } catch { $what += " : $($_.Exception.Message)" }
-    if ($ok) { Write-Host "ok    $what" } else { Write-Host "::error::update: $what"; Shot 'update-failed'; exit 1 }
+    if ($ok) { Write-Host "ok    $what" } else { Write-Host "::error::update: $what"; Shot 'update-failed'; Why; exit 1 }
 }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $A = [Windows.Automation.AutomationElement]
@@ -22,7 +31,8 @@ function Button($text) {
 }
 Get-Process DirDuoDrive -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
 (New-Object -ComObject Shell.Application).MinimizeAll()
-$srv = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--bind', '127.0.0.1', '--directory', "$env:RUNNER_TEMP/srv" -PassThru -WindowStyle Hidden
+$srv = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--bind', '127.0.0.1', '--directory', "$env:RUNNER_TEMP/srv" -PassThru -WindowStyle Hidden -RedirectStandardError "$w/srv.err"
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--force-renderer-accessibility' # or the buttons stay invisible to a script
 $env:DIRDUO_DATA = "$w/data"
 $exe = (Resolve-Path ./old/DirDuoDrive.exe).Path
 $new = (Get-FileHash ./DirDuoDrive.exe).Hash

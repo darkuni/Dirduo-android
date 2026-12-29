@@ -162,7 +162,7 @@ class UpdateManager(private val app: App) {
         val p = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         p.setAppPackageName(app.packageName)
         p.setSize(f.length())
-        // From the second update on, Android 12 and later may skip its own question: the button here was the yes.
+        // Android 12 and later let an app update itself without asking again: the button here was the yes.
         if (Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         val id = installer.createSession(p)
         installer.openSession(id).use { s ->
